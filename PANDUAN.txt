@@ -11,13 +11,17 @@ Isi folder:
   database.rules.json   aturan keamanan database untuk ditempel di Firebase
   README.md             ringkasan yang tampil di halaman repo GitHub
 
-Total waktu setup sekitar 10 menit. Semua gratis, tidak perlu kartu kredit.
+Game sudah bisa langsung dimainkan online tanpa setup apa pun.
+Koneksi antar HP memakai server relay publik gratis (HiveMQ) yang sudah
+tertanam di game. Firebase di Bagian A hanya opsional, untuk yang ingin
+server sendiri yang lebih stabil dan privat.
 
-Sebelum Firebase diisi, game sudah bisa dicoba dalam Mode Demo: buka link
-game di dua tab browser, buat room di tab pertama dan gabung di tab kedua.
+Cara cek: di halaman awal game ada status koneksi.
+  Titik hijau "Online"   teman bisa bergabung dari HP masing-masing
+  Titik merah "Mode Demo" koneksi ke server gagal; muat ulang halaman
 
 
-BAGIAN A. FIREBASE (database untuk room live)
+BAGIAN A. FIREBASE (OPSIONAL, server sendiri yang lebih stabil)
 -------------------------------------------------
 
 1. Buka https://console.firebase.google.com dan login dengan akun Google.
@@ -66,13 +70,13 @@ BAGIAN B. HOSTING GRATIS DI GITHUB PAGES
 Game ini di-hosting gratis di GitHub Pages. Semua file ada di repo GitHub,
 dan setiap perubahan yang di-commit otomatis tayang dalam 1 sampai 2 menit.
 
-Mengisi config.js langsung di GitHub (tanpa upload ulang):
+Mengisi config.js langsung di GitHub (hanya jika memakai Firebase):
 1. Buka repo english-battle di github.com, klik file config.js.
 2. Klik ikon pensil (Edit this file).
 3. Isi nilai-nilai dari firebaseConfig seperti contoh di Bagian A langkah 6.
 4. Klik "Commit changes", lalu "Commit changes" lagi di jendela konfirmasi.
-5. Tunggu 1 sampai 2 menit, buka link game. Kalau banner "Mode Demo"
-   sudah hilang, game sudah terhubung ke Firebase.
+5. Tunggu 1 sampai 2 menit, buka link game. Status di halaman awal akan
+   menampilkan "Online (Firebase)".
 
 Mengubah soal: edit questions.js dengan cara yang sama.
 
@@ -136,10 +140,25 @@ Usahakan setiap kelompok punya minimal 14 soal agar Final Mix tetap
 bervariasi, terutama kalau memilih 7 soal per level.
 
 
-BAGIAN E. KAPASITAS PAKET GRATIS
+BAGIAN E. SERVER, PRIVASI, DAN KAPASITAS
 -------------------------------------------------
 
-Paket gratis Firebase (Spark) menampung 100 perangkat terhubung sekaligus.
-Satu battle 10 orang hanya memakai 10 koneksi, jadi beberapa room bisa
-berjalan bersamaan. Data room tersimpan di database; kalau suatu saat
-ingin dibersihkan, buka Realtime Database > Data, lalu hapus node "rooms".
+Server relay bawaan (tanpa setup):
+  Gratis dan tanpa akun, cocok untuk main bareng teman.
+  Server publik ini tidak punya jaminan uptime. Kalau suatu saat tidak bisa
+  dihubungi, game otomatis mencoba server cadangan (test.mosquitto.org).
+  Data yang lewat hanya username, jawaban, dan skor. Secara teknis siapa
+  pun yang tahu kode room bisa membacanya, jadi jangan pakai data sensitif
+  sebagai username.
+
+Firebase (opsional, Bagian A):
+  Server milik sendiri, lebih stabil dan privat.
+  Paket gratis Firebase (Spark) menampung 100 perangkat terhubung sekaligus.
+  Data room tersimpan di database; kalau ingin dibersihkan, buka
+  Realtime Database > Data, lalu hapus node "rooms".
+
+Ketahanan koneksi (berlaku untuk keduanya):
+  Kalau host keluar atau sinyalnya putus, peran host pindah otomatis ke
+  pemain lain dalam beberapa detik dan game tetap berjalan.
+  Pemain yang tertutup tabnya bisa membuka link lagi lalu menekan
+  "Lanjutkan" untuk kembali dengan skor yang sama.

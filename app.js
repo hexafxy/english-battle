@@ -147,6 +147,305 @@
     };
   }
 
+  /* ================= Jaringan: server online bawaan (relay MQTT publik, tanpa setup) =================
+     Host memegang state room. Setiap perubahan dikirim sebagai snapshot "retained" ke relay,
+     pemain lain mengirim perintah (gabung, jawab) yang diterapkan host. */
+  const RELAY_BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  const MQTT_LIBS = ['https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js', 'https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js'];
+  const clone = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const tparts = p => String(p || '').split('/').filter(Boolean);
+  const joinPath = (a, b) => [a, b].filter(Boolean).join('/');
+  function treeGet(t, p) { let c = t; for (const k of tparts(p)) { if (c == null || typeof c !== 'object') return null; c = c[k]; } return c === undefined ? null : c; }
+  function treeSet(t, p, v) {
+    const ks = tparts(p); if (!ks.length) return; let c = t;
+    for (let i = 0; i < ks.length - 1; i++) { if (c[ks[i]] == null || typeof c[ks[i]] !== 'object') c[ks[i]] = {}; c = c[ks[i]]; }
+    const last = ks[ks.length - 1];
+    if (v === null || v === undefined) delete c[last]; else c[last] = clone(v);
+  }
+  function applyOp(tree, o) {
+    if (!tree) return;
+    if (o.op === 'set') treeSet(tree, o.path, o.value);
+    else if (o.op === 'remove') treeSet(tree, o.path, null);
+    else if (o.op === 'update' && o.value) Object.keys(o.value).forEach(k => treeSet(tree, joinPath(o.path, k), o.value[k]));
+  }
+  const touchedPaths = o => (o.op === 'update' && o.value ? Object.keys(o.value).map(k => joinPath(o.path, k)) : [o.path]);
+  const touchesGame = o => touchedPaths(o).some(p => p === 'game' || p.indexOf('game/questions') === 0 || p.indexOf('game/levels') === 0);
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = src; s.async = true;
+      s.onload = () => res(); s.onerror = () => rej(new Error('Gagal memuat ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function RelayNet(brokers) {
+    if (!window.mqtt) {
+      for (const src of MQTT_LIBS) { try { await loadScript(src); break; } catch (e) { logErr(e); } }
+      if (!window.mqtt) throw new Error('Pustaka koneksi gagal dimuat');
+    }
+    const cid = uid(12), PREFIX = 'englishbattle/v1/';
+    const T = (code, k) => PREFIX + code + '/' + k;
+    const rooms = {}; const samples = [];
+    let client = null, seq = 0, connected = false, offset = 0, brokerUrl = '';
+
+    function connectTo(url) {
+      return new Promise((resolve, reject) => {
+        const c = window.mqtt.connect(url, { clientId: 'eb_' + cid, clean: true, connectTimeout: 8000, reconnectPeriod: 2500, keepalive: 20, queueQoSZero: false });
+        const fail = e => { clearTimeout(t); c.removeListener('connect', ok); c.end(true); reject(e || new Error('timeout')); };
+        const ok = () => { clearTimeout(t); c.removeListener('error', fail); resolve(c); };
+        const t = setTimeout(() => fail(new Error('timeout ' + url)), 9000);
+        c.once('connect', ok); c.once('error', fail);
+      });
+    }
+    for (const url of brokers) { try { client = await connectTo(url); brokerUrl = url; break; } catch (e) { logErr(e); } }
+    if (!client) throw new Error('Server online tidak bisa dihubungi');
+    connected = true;
+    client.on('connect', () => { connected = true; setBanner(null); Object.values(rooms).forEach(resubscribe); });
+    client.on('offline', () => { connected = false; setBanner('Koneksi terputus. Mencoba menyambung ulang…', 'warn'); });
+    client.on('close', () => { connected = false; });
+    client.on('error', logErr);
+    client.on('message', onMessage);
+
+    const sample = t => { if (typeof t !== 'number') return; samples.push(t - Date.now()); if (samples.length > 15) samples.shift(); offset = Math.max.apply(null, samples); };
+    const pub = (topic, payload, opts) => { try { client.publish(topic, payload, opts || { qos: 1 }, err => { if (err) logErr(err); }); } catch (e) { logErr(e); } };
+
+    function ensureRoom(code) {
+      return rooms[code] || (rooms[code] = {
+        code, sub: false, ready: false, waiters: [], readyTimer: 0, snap: null, v: -1, gameData: null, waitingGame: false,
+        mirror: null, lastEmit: undefined, listeners: new Set(), pending: [], myPid: null, lastPub: null,
+        auth: false, acks: {}, gv: 0, lastSeen: {}, dirty: false, gameDirty: false, pubTimer: 0, lastPubAt: 0, timers: [],
+        hostBeat: Date.now(), hostOff: false, term: 0
+      });
+    }
+    const topicsOf = code => ['s', 'g', 'c', 'h'].map(k => T(code, k));
+    function setReady(room) {
+      if (room.ready) return;
+      room.ready = true; clearTimeout(room.readyTimer);
+      room.waiters.splice(0).forEach(f => f());
+      if (room.auth && room.dirty) schedulePublish(room);
+    }
+    function subscribe(room) {
+      if (room.sub) return; room.sub = true;
+      client.subscribe(topicsOf(room.code), { qos: 1 }, err => { if (err) logErr(err); });
+      room.readyTimer = setTimeout(() => setReady(room), 5000);
+    }
+    function resubscribe(room) {
+      if (!room.sub) return;
+      client.subscribe(topicsOf(room.code), { qos: 1 }, err => { if (err) logErr(err); });
+      if (room.auth) { room.ready = false; room.dirty = true; clearTimeout(room.readyTimer); room.readyTimer = setTimeout(() => setReady(room), 2500); }
+    }
+    async function settled(room) {
+      if (!room.ready) await new Promise(res => room.waiters.push(res));
+      const t0 = Date.now();
+      while (room.waitingGame && Date.now() - t0 < 6000) await sleep(100);
+    }
+    function emit(room) {
+      const s = room.mirror ? JSON.stringify(room.mirror) : 'null';
+      if (s === room.lastEmit) return;
+      room.lastEmit = s;
+      room.listeners.forEach(l => { try { l(JSON.parse(s)); } catch (e) { logErr(e); } });
+    }
+
+    function onMessage(topic, buf) {
+      const p = topic.split('/'); const room = rooms[p[2]]; if (!room) return;
+      const kind = p[3]; const txt = buf ? buf.toString() : '';
+      let m = null; if (txt) { try { m = JSON.parse(txt); } catch (e) { return; } }
+      if (kind === 's') onSnap(room, m);
+      else if (kind === 'g') { if (m && m.pub !== cid && !room.auth) { room.gameData = m; refreshMirror(room); } }
+      else if (kind === 'c') { if (room.auth && m && m.cid !== cid) onCmd(room, m); }
+      else if (kind === 'h') {
+        if (m && m.pub !== cid && !room.auth && m.pub === room.lastPub && (m.term || 0) === room.term) { room.hostBeat = Date.now(); sample(m.t); if (room.hostOff) { room.hostOff = false; refreshMirror(room); } }
+      }
+    }
+
+    function onSnap(room, m) {
+      if (!m) { // room dihapus
+        if (room.auth) return;
+        const had = !!room.snap; room.snap = null; room.mirror = null; room.v = -1; setReady(room);
+        if (had) emit(room);
+        return;
+      }
+      if (m.pub === cid) { setReady(room); return; }
+      // urutan snapshot: masa jabatan host (term) dulu, lalu nomor versi (v)
+      const newer = (m.term || 0) > room.term || ((m.term || 0) === room.term && m.v > room.v);
+      if (room.auth) {
+        if (newer) relinquish(room);
+        else { setReady(room); room.dirty = true; schedulePublish(room); return; } // pesan basi dari host lama: timpa dengan versi kita
+      } else if (room.v >= 0 && !newer) { setReady(room); return; }
+      const pubChanged = room.lastPub && m.pub !== room.lastPub;
+      room.snap = m; room.v = m.v; room.term = m.term || 0; room.lastPub = m.pub; room.hostBeat = Date.now(); room.hostOff = false;
+      sample(m.t);
+      const ack = (m.acks && m.acks[cid]) || 0;
+      room.pending = room.pending.filter(o => o.id > ack);
+      if (pubChanged) room.pending.forEach(o => pub(T(room.code, 'c'), JSON.stringify(o)));
+      setReady(room);
+      refreshMirror(room);
+      if (room.myPid && room.mirror && room.mirror.meta && room.mirror.meta.hostId === room.myPid) becomeAuth(room, clone(room.mirror));
+    }
+
+    function refreshMirror(room) {
+      if (room.auth || !room.snap) return;
+      const m = room.snap; const base = clone(m.room) || {};
+      if (m.gv) {
+        if (!room.gameData || room.gameData.gv !== m.gv) { room.waitingGame = true; return; }
+        if (room.gameData.questions) base.game = Object.assign(base.game || {}, { questions: room.gameData.questions, levels: room.gameData.levels });
+      }
+      room.waitingGame = false;
+      room.pending.forEach(o => applyOp(base, o));
+      if (room.hostOff && base.meta && base.players && base.players[base.meta.hostId]) base.players[base.meta.hostId].online = false;
+      room.mirror = base;
+      emit(room);
+    }
+
+    function onCmd(room, m) {
+      const now = Date.now();
+      if (m.op === 'hb') {
+        if (!m.pid) return;
+        room.lastSeen[m.pid] = now;
+        const pl = room.mirror && room.mirror.players && room.mirror.players[m.pid];
+        if (pl && pl.name && pl.online === false) { pl.online = true; changed(room); }
+        return;
+      }
+      if (!m.id || (room.acks[m.cid] || 0) >= m.id) return;
+      room.acks[m.cid] = m.id;
+      if (!room.mirror) return;
+      applyOp(room.mirror, m);
+      const mp = /^players\/([^/]+)/.exec(m.path || ''); if (mp) room.lastSeen[mp[1]] = now;
+      if (touchesGame(m)) { room.gv++; room.gameDirty = true; }
+      changed(room);
+    }
+
+    function changed(room) { room.dirty = true; emit(room); schedulePublish(room); }
+    function applyLocal(room, o) {
+      if (!room.mirror) return;
+      applyOp(room.mirror, o);
+      if (touchesGame(o)) { room.gv++; room.gameDirty = true; }
+      changed(room);
+    }
+    function schedulePublish(room) {
+      if (!room.auth || room.pubTimer) return;
+      const wait = Math.max(30, 120 - (Date.now() - room.lastPubAt));
+      room.pubTimer = setTimeout(() => { room.pubTimer = 0; publishNow(room); }, wait);
+    }
+    function publishNow(room) {
+      if (!room.auth || !room.dirty) return;
+      if (!connected || !room.ready) { if (!room.pubTimer) room.pubTimer = setTimeout(() => { room.pubTimer = 0; publishNow(room); }, 400); return; }
+      room.dirty = false; room.lastPubAt = Date.now(); room.v++;
+      const tree = room.mirror;
+      if (room.gameDirty) {
+        room.gameDirty = false;
+        const gd = { gv: room.gv, pub: cid, questions: (tree.game && tree.game.questions) || null, levels: (tree.game && tree.game.levels) || null };
+        room.gameData = gd;
+        pub(T(room.code, 'g'), JSON.stringify(gd), { qos: 1, retain: true });
+      }
+      const lite = Object.assign({}, tree);
+      if (tree.game) { lite.game = Object.assign({}, tree.game); delete lite.game.questions; delete lite.game.levels; }
+      const msg = { v: room.v, term: room.term, gv: room.gv, t: api.now(), pub: cid, acks: room.acks, room: lite };
+      const txt = JSON.stringify(msg);
+      pub(T(room.code, 's'), txt, { qos: 1, retain: true });
+      room.snap = JSON.parse(txt); room.lastPub = cid;
+      if (tree.meta && tree.meta.hostId !== room.myPid) relinquish(room);
+    }
+    function becomeAuth(room, tree, isNew) {
+      if (room.auth || !tree) return;
+      room.term = isNew ? 0 : Math.max(room.term, (room.snap && room.snap.term) || 0) + 1;
+      room.auth = true; room.mirror = tree; room.pending = []; room.hostOff = false;
+      room.acks = clone(room.snap && room.snap.acks) || {};
+      room.gv = (room.snap && room.snap.gv) || room.gv || 0;
+      if (room.v < 0) room.v = 0;
+      const now = Date.now();
+      Object.keys(tree.players || {}).forEach(id => { room.lastSeen[id] = now; });
+      room.timers.push(setInterval(() => { if (connected) pub(T(room.code, 'h'), JSON.stringify({ t: api.now(), pub: cid, term: room.term }), { qos: 0 }); }, 3000));
+      room.timers.push(setInterval(() => sweep(room), 2000));
+      room.dirty = true; schedulePublish(room);
+    }
+    function relinquish(room) {
+      room.auth = false; room.timers.forEach(clearInterval); room.timers = [];
+      clearTimeout(room.pubTimer); room.pubTimer = 0; room.hostBeat = Date.now();
+    }
+    function sweep(room) {
+      const t = room.mirror; if (!t || !t.players) return;
+      const now = Date.now(); let ch = false;
+      Object.keys(t.players).forEach(id => {
+        const p = t.players[id];
+        if (!p || !p.name || id === room.myPid) return;
+        if (p.online !== false && now - (room.lastSeen[id] || 0) > 15000) { p.online = false; ch = true; }
+      });
+      if (ch) changed(room);
+    }
+    // pemain biasa: tandai host offline bila tidak ada kabar 12 detik
+    setInterval(() => {
+      const now = Date.now();
+      Object.values(rooms).forEach(room => {
+        if (room.auth || !room.snap || !room.listeners.size) return;
+        const off = now - room.hostBeat > 12000;
+        if (off !== room.hostOff) { room.hostOff = off; refreshMirror(room); }
+      });
+    }, 2000);
+
+    const parse = path => {
+      const m = /^rooms\/([A-Z0-9]+)(?:\/(.*))?$/.exec(path);
+      if (!m) throw new Error('Path tidak dikenal: ' + path);
+      return { room: ensureRoom(m[1]), rest: m[2] || '' };
+    };
+    function write(path, op, value) {
+      const { room, rest } = parse(path); subscribe(room);
+      const o = { op, path: rest, value: value === undefined ? null : clone(value) };
+      if (!rest && op === 'set') { // membuat room baru: pembuat menjadi host
+        room.myPid = (value && value.meta && value.meta.hostId) || room.myPid;
+        room.snap = null; room.ready = true; clearTimeout(room.readyTimer); room.waiters.splice(0).forEach(f => f());
+        room.term = 0; room.v = 0; becomeAuth(room, clone(value), true); emit(room); return;
+      }
+      if (!rest && op === 'remove') {
+        if (room.auth) relinquish(room);
+        room.mirror = null; room.snap = null;
+        pub(T(room.code, 's'), '', { qos: 1, retain: true }); pub(T(room.code, 'g'), '', { qos: 1, retain: true });
+        emit(room); return;
+      }
+      if (!room.auth && op === 'update' && rest === 'meta' && value && value.hostId && value.hostId === room.myPid && room.mirror) {
+        const tree = clone(room.mirror); applyOp(tree, o); becomeAuth(room, tree); emit(room); return; // ambil alih peran host
+      }
+      if (room.auth) { applyLocal(room, o); return; }
+      o.id = ++seq; o.cid = cid; room.pending.push(o);
+      pub(T(room.code, 'c'), JSON.stringify(o));
+      refreshMirror(room);
+    }
+
+    const api = {
+      mode: 'relay',
+      broker: brokerUrl,
+      now: () => Date.now() + offset,
+      async get(path) { const { room, rest } = parse(path); subscribe(room); await settled(room); return room.mirror ? clone(treeGet(room.mirror, rest)) : null; },
+      set: async (path, value) => write(path, 'set', value),
+      update: async (path, value) => write(path, 'update', value),
+      remove: async path => write(path, 'remove', null),
+      on(path, cb) {
+        const { room } = parse(path); subscribe(room);
+        room.listeners.add(cb);
+        if (room.mirror) setTimeout(() => { if (room.listeners.has(cb)) cb(clone(room.mirror)); }, 0);
+        return () => room.listeners.delete(cb);
+      },
+      presence(path) {
+        const { room, rest } = parse(path); const pid = tparts(rest)[1];
+        room.myPid = pid;
+        const beat = () => { if (connected && !room.auth) pub(T(room.code, 'c'), JSON.stringify({ op: 'hb', pid, cid }), { qos: 0 }); };
+        beat(); const timer = setInterval(beat, 4000);
+        const onHide = () => {
+          const o = { op: 'update', path: 'players/' + pid, value: { online: false } };
+          if (room.auth) { applyLocal(room, o); clearTimeout(room.pubTimer); room.pubTimer = 0; publishNow(room); }
+          else { o.id = ++seq; o.cid = cid; pub(T(room.code, 'c'), JSON.stringify(o), { qos: 0 }); }
+        };
+        addEventListener('pagehide', onHide);
+        const meP = room.mirror && room.mirror.players && room.mirror.players[pid];
+        if (!room.auth && room.mirror && room.mirror.meta && room.mirror.meta.hostId === pid) becomeAuth(room, clone(room.mirror));
+        if (meP && meP.online === false) write(path, 'update', { online: true });
+        return () => { clearInterval(timer); removeEventListener('pagehide', onHide); };
+      }
+    };
+    return api;
+  }
+
   /* ================= State aplikasi ================= */
   const S = {
     net: null, code: null, pid: null, name: '', room: null, screen: '', gen: -1,
@@ -227,25 +526,46 @@
   }
 
   /* ================= Boot ================= */
-  async function boot() {
+  // Urutan koneksi: Firebase (jika config.js diisi) > server online bawaan > Mode Demo (cadangan terakhir)
+  async function initNet() {
     const cfg = window.FIREBASE_CONFIG || {};
     const hasKey = cfg.apiKey && String(cfg.apiKey).trim();
     const hasUrl = cfg.databaseURL && String(cfg.databaseURL).trim();
+    if (params.has('demo')) { S.net = DemoNet(); return; }
     if (hasKey && hasUrl) {
-      try { S.net = await FirebaseNet(cfg); }
-      catch (e) {
-        logErr(e);
-        S.net = DemoNet();
-        setBanner('Gagal memuat Firebase (' + esc(e.message || e) + '). Sementara berjalan di <b>Mode Demo</b>.', 'warn');
-      }
-    } else {
-      S.net = DemoNet();
-      setBanner(hasKey && !hasUrl
-        ? '<b>databaseURL</b> di config.js masih kosong. Buat Realtime Database dulu, lalu salin ulang config. Sementara berjalan di Mode Demo.'
-        : '<b>Mode Demo:</b> main antar tab di perangkat ini. Isi config.js untuk main online.');
+      try { S.net = await FirebaseNet(cfg); return; }
+      catch (e) { logErr(e); setBanner('Firebase gagal dimuat. Beralih ke server online bawaan.', 'warn'); }
+    } else if (hasKey && !hasUrl) {
+      setBanner('<b>databaseURL</b> di config.js masih kosong, jadi game memakai server online bawaan.', 'warn');
     }
+    try {
+      const relay = params.get('relay');
+      S.net = await RelayNet(relay ? [relay] : RELAY_BROKERS);
+    } catch (e) {
+      logErr(e);
+      S.net = DemoNet();
+      setBanner('Server online tidak bisa dihubungi, jadi game berjalan di <b>Mode Demo</b> (hanya antar tab di perangkat ini). Cek internet, lalu muat ulang halaman.', 'warn');
+    }
+  }
+
+  function netStatusHTML() {
+    if (!S.net) return '<span class="net wait">Menyambung ke server…</span>';
+    if (S.net.mode === 'demo') return '<span class="net off">Mode Demo: teman di perangkat lain belum bisa bergabung</span>';
+    return `<span class="net on">Online${S.net.mode === 'firebase' ? ' (Firebase)' : ''}: teman bisa bergabung dari HP masing-masing</span>`;
+  }
+  function updateNetStatus() { const el = $('#netStatus'); if (el) el.innerHTML = netStatusHTML(); }
+
+  // Pertahankan parameter khusus (uji coba / mode) saat URL diganti
+  function keepQuery(extra) {
+    const q = new URLSearchParams(extra || {});
+    ['speed', 'relay', 'demo'].forEach(k => { if (params.has(k)) q.set(k, params.get(k)); });
+    const s = q.toString(); return s ? '?' + s : '';
+  }
+
+  async function boot() {
     document.addEventListener('keydown', e => { if (S.keyHandler) S.keyHandler(e); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.code) requestWake(); });
+    S.netReady = initNet().then(updateNetStatus, logErr);
     renderHome();
   }
 
@@ -284,6 +604,7 @@
             </div>
           `}
           <p class="err" id="err" role="alert">${esc(errMsg || '')}</p>
+          <p id="netStatus">${netStatusHTML()}</p>
         </section>
         <section class="levels" aria-labelledby="lvh">
           <h2 id="lvh">Urutan level</h2>
@@ -299,11 +620,17 @@
       store.set('eb_name', n); return n;
     };
     const busy = (b) => $$('.entry .btn').forEach(x => { x.disabled = b; });
-    const run = async fn => { showErr(''); busy(true); try { await fn(); } catch (e) { showErr(e.message || String(e)); busy(false); } };
+    const run = async (fn, btn, label) => {
+      showErr(''); busy(true);
+      const orig = btn ? btn.textContent : '';
+      if (btn) btn.textContent = S.net ? label : 'Menyambung ke server\u2026';
+      try { await S.netReady; if (btn) btn.textContent = label; await fn(); }
+      catch (e) { showErr(e.message || String(e)); busy(false); if (btn) btn.textContent = orig; }
+    };
 
-    $('#create').onclick = () => { const n = getName(); if (n) run(() => createRoom(n)); };
+    $('#create').onclick = () => { const n = getName(); if (n) run(() => createRoom(n), $('#create'), 'Membuat room\u2026'); };
     if (invite) {
-      $('#joinInvite').onclick = () => { const n = getName(); if (n) run(() => joinRoom(invite, n)); };
+      $('#joinInvite').onclick = () => { const n = getName(); if (n) run(() => joinRoom(invite, n), $('#joinInvite'), 'Mencari room\u2026'); };
       nameEl.onkeydown = e => { if (e.key === 'Enter') $('#joinInvite').click(); };
     } else {
       const codeEl = $('#code');
@@ -312,7 +639,7 @@
         const n = getName(); if (!n) return;
         const c = codeEl.value.trim();
         if (c.length !== 5) { showErr('Kode room terdiri dari 5 karakter.'); codeEl.focus(); return; }
-        run(() => joinRoom(c, n));
+        run(() => joinRoom(c, n), $('#join'), 'Mencari\u2026');
       };
       codeEl.onkeydown = e => { if (e.key === 'Enter') $('#join').click(); };
       nameEl.onkeydown = e => { if (e.key === 'Enter') { if (codeEl.value.length === 5) $('#join').click(); else $('#create').click(); } };
@@ -322,6 +649,7 @@
   function showErr(m) { const el = $('#err'); if (el) el.textContent = m || ''; }
 
   async function checkResume() {
+    await S.netReady;
     const ss = sess.get();
     if (!ss || !ss.code) return;
     try {
@@ -337,7 +665,7 @@
 
   async function createRoom(name) {
     let code = genCode();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < (S.net.mode === 'relay' ? 0 : 6); i++) {
       const exists = await S.net.get(`rooms/${code}/meta`);
       if (!exists) break;
       code = genCode();
@@ -357,7 +685,9 @@
     code = String(code).toUpperCase();
     let room;
     try { room = await S.net.get(`rooms/${code}`); } catch (e) { throw friendlyError(e); }
-    if (!room || !room.meta) throw new Error(`Room ${code} tidak ditemukan. Cek lagi kodenya.`);
+    if (!room || !room.meta) throw new Error(S.net.mode === 'demo'
+      ? `Room ${code} tidak ditemukan. Di Mode Demo, room hanya bisa dibuka dari perangkat yang sama.`
+      : `Room ${code} tidak ditemukan. Cek lagi kodenya, atau minta host membuat room baru.`);
     const ss = sess.get();
     const list = Object.entries(room.players || {}).filter(([, p]) => p && p.name);
     let pid = null;
@@ -388,7 +718,7 @@
     stopRoom();
     S.code = code; S.pid = pid; S.name = name; S.answered = {}; S.screen = ''; S.gen = -1;
     sess.set({ code, pid, name });
-    try { history.replaceState(null, '', location.pathname + '?room=' + code + (SPEED < 1 ? '&speed=' + SPEED : '')); } catch (e) { /* abaikan */ }
+    try { history.replaceState(null, '', location.pathname + keepQuery({ room: code })); } catch (e) { /* abaikan */ }
     app.classList.remove('wide');
     app.innerHTML = '<p class="muted" style="padding:40px 0">Menyambung ke room…</p>';
     S.unpresence = S.net.presence(`rooms/${code}/players/${pid}`);
@@ -426,7 +756,7 @@
     } catch (e) { logErr(e); }
     sess.del();
     S.code = null;
-    try { history.replaceState(null, '', location.pathname); } catch (e) { /* abaikan */ }
+    try { history.replaceState(null, '', location.pathname + keepQuery()); } catch (e) { /* abaikan */ }
     params.delete('room');
     renderHome();
   }
@@ -434,7 +764,7 @@
   function kicked(msg) {
     sess.del();
     S.code = null;
-    try { history.replaceState(null, '', location.pathname); } catch (e) { /* abaikan */ }
+    try { history.replaceState(null, '', location.pathname + keepQuery()); } catch (e) { /* abaikan */ }
     params.delete('room');
     renderHome(msg);
   }
@@ -639,6 +969,7 @@
             <button class="btn" id="copyCode">Salin kode</button>
           </div>
           <p class="muted small">Teman cukup membuka link, atau memasukkan kode ini di halaman awal.</p>
+          ${S.net.mode === 'demo' ? '<p class="err">Mode Demo aktif: teman di HP lain belum bisa masuk. Muat ulang halaman saat internet stabil.</p>' : ''}
         </section>
         <h2 class="sec-title">Pemain <span class="count" id="pcount"></span></h2>
         <ul class="plist" id="plist"></ul>

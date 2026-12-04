@@ -288,3 +288,11 @@ button.slot{background:var(--ink);border-color:var(--ink);color:#fff}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
 }
+
+/* Status koneksi di halaman awal */
+.net{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--muted)}
+.net::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--line-2);flex:none}
+.net.on::before{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.net.off{color:var(--bad)}
+.net.off::before{background:var(--bad)}
+.net.wait::before{background:var(--marker-edge)}
