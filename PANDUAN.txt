@@ -1,0 +1,145 @@
+ENGLISH BATTLE
+Panduan setup dan hosting gratis
+=================================================
+
+Isi folder:
+  index.html            halaman utama game
+  style.css             tampilan
+  app.js                logika game (room, level, skor, rank)
+  questions.js          bank soal (boleh diedit dan ditambah)
+  config.js             tempat menempel konfigurasi Firebase
+  database.rules.json   aturan keamanan database untuk ditempel di Firebase
+  README.md             ringkasan yang tampil di halaman repo GitHub
+
+Total waktu setup sekitar 10 menit. Semua gratis, tidak perlu kartu kredit.
+
+Sebelum Firebase diisi, game sudah bisa dicoba dalam Mode Demo: buka link
+game di dua tab browser, buat room di tab pertama dan gabung di tab kedua.
+
+
+BAGIAN A. FIREBASE (database untuk room live)
+-------------------------------------------------
+
+1. Buka https://console.firebase.google.com dan login dengan akun Google.
+
+2. Klik "Create a project". Beri nama, misalnya english-battle.
+   Google Analytics boleh dimatikan. Tunggu sampai project siap.
+
+3. Di menu kiri pilih Build > Realtime Database > Create Database.
+   Lokasi: pilih Singapore (asia-southeast1) supaya cepat dari Indonesia.
+   Mode keamanan: pilih "Start in locked mode", lalu Enable.
+
+4. Buka tab "Rules" di halaman Realtime Database.
+   Hapus semua isinya, tempel seluruh isi file database.rules.json,
+   lalu klik Publish.
+
+5. Klik ikon roda gigi di samping "Project Overview" > Project settings.
+   Di tab General, gulir ke bagian "Your apps", klik ikon Web ( </> ).
+   Beri nama aplikasi (bebas), klik Register app.
+   Firebase Hosting tidak perlu dicentang.
+
+6. Firebase akan menampilkan kode berisi "const firebaseConfig = { ... }".
+   Buka file config.js dengan Notepad (Windows) atau TextEdit (Mac),
+   lalu salin setiap nilai ke tempatnya. Hasil akhirnya kira-kira begini:
+
+     window.FIREBASE_CONFIG = {
+       apiKey: "AIzaSy...",
+       authDomain: "english-battle-xxxx.firebaseapp.com",
+       databaseURL: "https://english-battle-xxxx-default-rtdb.asia-southeast1.firebasedatabase.app",
+       projectId: "english-battle-xxxx",
+       storageBucket: "english-battle-xxxx.firebasestorage.app",
+       messagingSenderId: "1234567890",
+       appId: "1:1234567890:web:abc123"
+     };
+
+   Penting: databaseURL wajib terisi. Kalau tidak muncul di kode Firebase,
+   artinya database belum dibuat. Ulangi langkah 3, lalu salin ulang config,
+   atau salin alamat database dari bagian atas halaman Realtime Database.
+
+   Catatan: apiKey Firebase untuk web memang dirancang untuk terlihat publik.
+   Keamanan diatur oleh Rules di langkah 4, jadi aman ditaruh di config.js.
+
+
+BAGIAN B. HOSTING GRATIS DI GITHUB PAGES
+-------------------------------------------------
+
+Game ini di-hosting gratis di GitHub Pages. Semua file ada di repo GitHub,
+dan setiap perubahan yang di-commit otomatis tayang dalam 1 sampai 2 menit.
+
+Mengisi config.js langsung di GitHub (tanpa upload ulang):
+1. Buka repo english-battle di github.com, klik file config.js.
+2. Klik ikon pensil (Edit this file).
+3. Isi nilai-nilai dari firebaseConfig seperti contoh di Bagian A langkah 6.
+4. Klik "Commit changes", lalu "Commit changes" lagi di jendela konfirmasi.
+5. Tunggu 1 sampai 2 menit, buka link game. Kalau banner "Mode Demo"
+   sudah hilang, game sudah terhubung ke Firebase.
+
+Mengubah soal: edit questions.js dengan cara yang sama.
+
+Melihat status deploy: buka tab "Actions" di repo. Tanda centang hijau
+artinya versi terbaru sudah tayang.
+
+Catatan: repo harus Public agar GitHub Pages gratis. Isi config.js memang
+aman terlihat publik, karena keamanan diatur oleh Rules Firebase.
+
+Alternatif hosting gratis lain: Netlify (app.netlify.com/drop, login dulu
+agar situs tidak terhapus) atau Cloudflare Pages. Cukup unggah isi folder
+ini apa adanya, tidak ada proses build.
+
+
+BAGIAN C. CARA MAIN
+-------------------------------------------------
+
+1. Satu orang (host) membuka link, mengisi username, lalu Buat room baru.
+2. Host menekan "Bagikan link" dan mengirimnya ke grup chat,
+   atau menyebutkan kode room 5 karakter.
+3. Teman membuka link di HP masing-masing, mengisi username, lalu Gabung.
+4. Host memilih 3, 5, atau 7 soal per level, lalu Mulai battle.
+5. Semua pemain mendapat soal yang sama di waktu yang sama.
+   Setelah tiap soal ada pembahasan singkat dan klasemen sementara.
+   Setelah tiap level ada papan rank lengkap dengan naik turun peringkat.
+6. Setelah Level 10 muncul podium juara 1, 2, 3 dan peringkat lengkap.
+   Tombol "Salin hasil" menyalin rank untuk ditempel di grup chat.
+   Host bisa menekan "Main lagi dengan soal baru".
+
+Sistem skor:
+  Jawaban benar      500 sampai 1.000 poin, makin cepat makin besar
+  Combo              tiap jawaban benar beruntun menambah bonus +100,
+                     maksimal +500 per soal
+  Salah atau habis   0 poin, combo kembali ke nol
+
+Tips:
+  Host sebaiknya menjaga layar tetap menyala. Kalau host keluar atau
+  sinyalnya putus, peran host otomatis pindah ke pemain lain dan game
+  tetap berjalan.
+  Pemain yang tidak sengaja menutup tab bisa membuka link lagi dan
+  menekan "Lanjutkan" untuk kembali dengan skor yang sama.
+  Di level Spelling Bee, aktifkan suara HP. Ada tombol Putar suara dan
+  Putar pelan, plus arti dan contoh kalimat sebagai petunjuk.
+
+
+BAGIAN D. MENAMBAH ATAU MENGUBAH SOAL
+-------------------------------------------------
+
+Buka questions.js. Setiap jenis permainan punya kelompoknya sendiri
+(vocab, emoji, synant, scramble, spelling, grammar, tf, builder, idiom).
+Salin satu baris yang sudah ada, lalu ganti isinya. Contoh grammar:
+
+  { s: "She ___ the email yesterday.", a: "sent", o: ["send", "sends", "has send"], exp: "Yesterday menandakan past simple." },
+
+  s   = kalimat soal, tanda ___ menjadi bagian kosong
+  a   = jawaban benar
+  o   = tiga pilihan salah
+  exp = pembahasan singkat (opsional)
+
+Usahakan setiap kelompok punya minimal 14 soal agar Final Mix tetap
+bervariasi, terutama kalau memilih 7 soal per level.
+
+
+BAGIAN E. KAPASITAS PAKET GRATIS
+-------------------------------------------------
+
+Paket gratis Firebase (Spark) menampung 100 perangkat terhubung sekaligus.
+Satu battle 10 orang hanya memakai 10 koneksi, jadi beberapa room bisa
+berjalan bersamaan. Data room tersimpan di database; kalau suatu saat
+ingin dibersihkan, buka Realtime Database > Data, lalu hapus node "rooms".
