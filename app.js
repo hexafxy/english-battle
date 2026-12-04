@@ -2,10 +2,16 @@
 (function () {
   'use strict';
 
-  const LEVELS = window.EB_LEVELS || [];
+  const POOL = window.EB_GAMES || window.EB_LEVELS || [];            // semua jenis permainan
+  const FINAL = window.EB_FINAL || { type: 'mix', name: 'Final Mix', desc: 'Campuran semua jenis soal.', time: 0 };
+  const LEVEL_COUNT = window.EB_LEVEL_COUNT || 10;                      // level per ronde (termasuk Final Mix)
   const BANK = window.EB_BANK || {};
+  const TITLES = window.EB_TITLES || [];
+  const TITLE_REST = window.EB_TITLE_REST || { t: 'Future Native Speaker', d: '' };
+  const TITLE_LAST = window.EB_TITLE_LAST || null;
   const LV_BY_TYPE = {};
-  LEVELS.forEach(L => { LV_BY_TYPE[L.type] = L; });
+  POOL.forEach(L => { LV_BY_TYPE[L.type] = L; });
+  LV_BY_TYPE[FINAL.type] = FINAL;
 
   const app = document.getElementById('app');
   const bannerEl = document.getElementById('banner');
@@ -170,7 +176,8 @@
     else if (o.op === 'update' && o.value) Object.keys(o.value).forEach(k => treeSet(tree, joinPath(o.path, k), o.value[k]));
   }
   const touchedPaths = o => (o.op === 'update' && o.value ? Object.keys(o.value).map(k => joinPath(o.path, k)) : [o.path]);
-  const touchesGame = o => touchedPaths(o).some(p => p === 'game' || p.indexOf('game/questions') === 0 || p.indexOf('game/levels') === 0);
+  // semua isi "game" kecuali lastRanks dikirim lewat paket game (jarang berubah)
+  const touchesGame = o => touchedPaths(o).some(p => p === 'game' || (p.indexOf('game/') === 0 && p.indexOf('game/lastRanks') !== 0));
   function loadScript(src) {
     return new Promise((res, rej) => {
       const s = document.createElement('script'); s.src = src; s.async = true;
@@ -289,7 +296,7 @@
       const m = room.snap; const base = clone(m.room) || {};
       if (m.gv) {
         if (!room.gameData || room.gameData.gv !== m.gv) { room.waitingGame = true; return; }
-        if (room.gameData.questions) base.game = Object.assign(base.game || {}, { questions: room.gameData.questions, levels: room.gameData.levels });
+        if (room.gameData.game) base.game = Object.assign(base.game || {}, clone(room.gameData.game));
       }
       room.waitingGame = false;
       room.pending.forEach(o => applyOp(base, o));
@@ -335,12 +342,13 @@
       const tree = room.mirror;
       if (room.gameDirty) {
         room.gameDirty = false;
-        const gd = { gv: room.gv, pub: cid, questions: (tree.game && tree.game.questions) || null, levels: (tree.game && tree.game.levels) || null };
+        const g = Object.assign({}, tree.game || {}); delete g.lastRanks;
+        const gd = { gv: room.gv, pub: cid, game: tree.game ? g : null };
         room.gameData = gd;
         pub(T(room.code, 'g'), JSON.stringify(gd), { qos: 1, retain: true });
       }
       const lite = Object.assign({}, tree);
-      if (tree.game) { lite.game = Object.assign({}, tree.game); delete lite.game.questions; delete lite.game.levels; }
+      if (tree.game) { lite.game = tree.game.lastRanks ? { lastRanks: tree.game.lastRanks } : null; if (!lite.game) delete lite.game; }
       const msg = { v: room.v, term: room.term, gv: room.gv, t: api.now(), pub: cid, acks: room.acks, room: lite };
       const txt = JSON.stringify(msg);
       pub(T(room.code, 's'), txt, { qos: 1, retain: true });
@@ -458,7 +466,8 @@
   const ranked = r => players(r).sort((a, b) => (b.score || 0) - (a.score || 0) || (b.correct || 0) - (a.correct || 0) || (a.joinedAt || 0) - (b.joinedAt || 0));
   const me = () => (S.room && S.room.players && S.room.players[S.pid]) || {};
   const isHost = () => !!(S.room && S.room.meta && S.room.meta.hostId === S.pid);
-  const newPlayer = (name, now) => ({ name, joinedAt: now, online: true, score: 0, streak: 0, best: 0, correct: 0, lastQ: -1, lastRes: '', lastPts: 0, lastPick: '' });
+  const newPlayer = (name, now) => ({ name, joinedAt: now, online: true, score: 0, streak: 0, best: 0, correct: 0, ans: 0, tsum: 0, lastQ: -1, lastRes: '', lastPts: 0, lastPick: '' });
+  const RESET_FIELDS = { score: 0, streak: 0, best: 0, correct: 0, ans: 0, tsum: 0, lastQ: -1, lastRes: '', lastPts: 0, lastPick: '' };
 
   /* ================= Pembuatan soal ================= */
   function normalize(type, it, lv) {
@@ -478,6 +487,12 @@
         return Object.assign({}, base, { tiles, ans: w, hint: it.h || '' });
       }
       case 'spelling': return Object.assign({}, base, { ans: it.w, alt: it.alt || [], hint: it.h || '', ex: it.ex || '' });
+      case 'odd': return mc({ exp: it.exp || '' }, it.a, it.o);
+      case 'translate': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
+      case 'response': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
+      case 'define': return mc({ text: it.d, exp: it.exp || '' }, it.a, it.o);
+      case 'listen': return mc({ audio: it.s, exp: it.exp || '' }, it.s, it.o);
+      case 'verb': return Object.assign({}, base, { word: it.w, kind: it.k, ans: it.a, alt: it.alt || [], hint: it.h || '' });
       case 'builder': {
         const m = String(it.s).trim().match(/^(.*?)([.?!]?)$/);
         const words = m[1].trim().split(/\s+/);
@@ -490,38 +505,65 @@
     return null;
   }
 
-  function buildGame(per) {
-    const used = {}; Object.keys(BANK).forEach(k => { used[k] = new Set(); });
+  // Kunci pendek untuk mengingat soal yang sudah pernah keluar
+  function qkey(type, it) {
+    const txt = type + '|' + (it.w || '') + '|' + (it.k || '') + '|' + (it.s || it.e || it.d || '') + (type === 'odd' ? '|' + it.a : '');
+    let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h * 33) ^ txt.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  const SEEN_KEY = 'eb_seen_v2', SEEN_CAP = 900;
+  const loadSeen = () => { const v = store.get(SEEN_KEY); return Array.isArray(v) ? v : []; };
+
+  /* Satu ronde = 9 jenis acak (utamakan yang belum dimainkan ronde lalu, urut mudah ke sulit) + Final Mix.
+     Soal yang sudah pernah keluar (di room ini atau di perangkat host) tidak diulang sampai stoknya habis. */
+  function buildGame(per, prev) {
+    prev = prev || {};
+    const seen = new Set([].concat(prev.used || [], loadSeen()));
+    const lastTypes = new Set(prev.lastTypes || []);
+    const avail = POOL.filter(g => (BANK[g.type] || []).length);
+    const fresh = shuffle(avail.filter(g => !lastTypes.has(g.type)));
+    const repeat = shuffle(avail.filter(g => lastTypes.has(g.type)));
+    const chosen = fresh.concat(repeat).slice(0, Math.min(LEVEL_COUNT - 1, avail.length));
+    const order = shuffle(chosen).sort((a, b) => (a.tier || 2) - (b.tier || 2));
+    const picked = {}; avail.forEach(g => { picked[g.type] = new Set(); });
+    const newKeys = [];
+    // urutan kandidat: yang belum pernah keluar dulu, baru sisanya (semua diacak)
+    const candidates = t => {
+      const list = (BANK[t] || []).map((it, j) => ({ j, k: qkey(t, it) })).filter(c => !picked[t].has(c.j));
+      return shuffle(list.filter(c => !seen.has(c.k))).concat(shuffle(list.filter(c => seen.has(c.k))));
+    };
+    const take = (t, lv) => {
+      const c = candidates(t)[0]; if (!c) return null;
+      picked[t].add(c.j); newKeys.push(c.k);
+      return normalize(t, BANK[t][c.j], lv);
+    };
     const questions = [], levels = [];
-    LEVELS.forEach((L, i) => {
+    order.forEach((g, i) => {
       const lv = i + 1, start = questions.length;
-      if (L.type !== 'mix') {
-        const list = BANK[L.type] || [];
-        shuffle(list.map((_, j) => j)).slice(0, per).forEach(j => { used[L.type].add(j); questions.push(normalize(L.type, list[j], lv)); });
-      } else {
-        const types = shuffle(Object.keys(BANK).filter(t => LV_BY_TYPE[t]));
-        let k = 0, guard = 0;
-        while (questions.length - start < per && guard++ < 400) {
-          const t = types[k++ % types.length];
-          const left = BANK[t].map((_, j) => j).filter(j => !used[t].has(j));
-          if (!left.length) continue;
-          const j = left[rand(left.length)]; used[t].add(j);
-          questions.push(normalize(t, BANK[t][j], lv));
-        }
-      }
-      levels.push({ lv, type: L.type, name: L.name, desc: L.desc, start, count: questions.length - start });
+      for (let n = 0; n < per; n++) { const q = take(g.type, lv); if (q) questions.push(q); }
+      levels.push({ lv, type: g.type, name: g.name, desc: g.desc, start, count: questions.length - start });
     });
-    return { questions, levels };
+    // Final Mix: bergiliran dari semua jenis, utamakan soal yang belum keluar
+    const lvF = order.length + 1, startF = questions.length;
+    const mixTypes = shuffle(avail.map(g => g.type));
+    let k = 0, guard = 0;
+    while (questions.length - startF < per && guard++ < 200) {
+      const t = mixTypes[k++ % mixTypes.length];
+      const c = candidates(t)[0];
+      if (!c || (seen.has(c.k) && guard < mixTypes.length * 2)) continue;
+      picked[t].add(c.j); newKeys.push(c.k); questions.push(normalize(t, BANK[t][c.j], lvF));
+    }
+    levels.push({ lv: lvF, type: FINAL.type, name: FINAL.name, desc: FINAL.desc, start: startF, count: questions.length - startF });
+    const used = [].concat(prev.used || [], newKeys).slice(-SEEN_CAP);
+    store.set(SEEN_KEY, [].concat(loadSeen(), newKeys).slice(-SEEN_CAP));
+    return { questions, levels, used, lastTypes: order.map(g => g.type) };
   }
 
   const revealMs = q => Math.round(((q && q.exp) || (q && (q.t === 'builder' || q.t === 'spelling' || q.t === 'scramble')) ? 7000 : 5000) * SPEED);
 
   function estimateMinutes(per) {
-    let s = 0;
-    LEVELS.forEach(L => {
-      const t = L.type === 'mix' ? 18 : L.time;
-      s += per * (t * 0.6 + 6) + INTRO_MS / 1000 + LEVEL_END_MS / 1000;
-    });
+    const avgT = POOL.reduce((a, g) => a + (g.time || 15), 0) / Math.max(1, POOL.length);
+    const s = LEVEL_COUNT * (per * (avgT * 0.6 + 6) + INTRO_MS / 1000 + LEVEL_END_MS / 1000);
     return Math.max(1, Math.round(s / 60));
   }
 
@@ -576,13 +618,15 @@
     app.classList.add('wide');
     const invite = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     const savedName = store.get('eb_name') || '';
-    const levelsHTML = LEVELS.map((L, i) => `
-      <li><span class="n">${i + 1}</span><span class="nm">${esc(L.name)}<span class="d">${esc(L.desc)}</span></span><span class="t">${L.time ? L.time + ' dtk' : 'campuran'}</span></li>`).join('');
+    const TIER = { 1: 'Mudah', 2: 'Sedang', 3: 'Sulit', 4: 'Sulit' };
+    const totalQ = POOL.reduce((a, g) => a + ((BANK[g.type] || []).length), 0);
+    const levelsHTML = POOL.slice().sort((a, b) => (a.tier || 2) - (b.tier || 2)).map(L => `
+      <li><span class="nm">${esc(L.name)}<span class="d">${esc(L.desc)}</span></span><span class="t">${TIER[L.tier] || ''}<br>${L.time} dtk</span></li>`).join('');
     app.innerHTML = `
       <div class="home">
         <section class="hero">
           <h1 class="title">English<br>Battle</h1>
-          <p class="lead">Duel Business English bareng rekan kerja. Sepuluh level, satu room, satu juara.</p>
+          <p class="lead">Duel bahasa Inggris bareng teman dan rekan kerja. Sepuluh level, satu room, satu juara.</p>
         </section>
         <section class="entry">
           <div id="resume"></div>
@@ -607,8 +651,9 @@
           <p id="netStatus">${netStatusHTML()}</p>
         </section>
         <section class="levels" aria-labelledby="lvh">
-          <h2 id="lvh">Urutan level</h2>
-          <ol>${levelsHTML}</ol>
+          <h2 id="lvh">${POOL.length} jenis permainan, ${totalQ} soal</h2>
+          <p class="lv-note">Setiap ronde memilih 9 jenis secara acak dari mudah ke sulit, lalu ditutup Final Mix. Soal yang sudah keluar tidak diulang di ronde berikutnya.</p>
+          <ul>${levelsHTML}</ul>
         </section>
       </div>`;
 
@@ -897,32 +942,50 @@
     }
   }
 
+  const resetFor = (upd, id) => Object.keys(RESET_FIELDS).forEach(k => { upd[`players/${id}/${k}`] = RESET_FIELDS[k]; });
+
   function startGame() {
     const r = S.room; const per = (r.meta && r.meta.perLevel) || 5;
-    const G = buildGame(per);
-    const upd = { game: { questions: G.questions, levels: G.levels } };
-    players(r).forEach(p => {
-      Object.assign(upd, { [`players/${p.id}/score`]: 0, [`players/${p.id}/streak`]: 0, [`players/${p.id}/best`]: 0, [`players/${p.id}/correct`]: 0, [`players/${p.id}/lastQ`]: -1, [`players/${p.id}/lastRes`]: '', [`players/${p.id}/lastPts`]: 0 });
-    });
+    const G = buildGame(per, r.game || {});
+    const upd = { game: { questions: G.questions, levels: G.levels, used: G.used, lastTypes: G.lastTypes } };
+    players(r).forEach(p => resetFor(upd, p.id));
     S.room.game = upd.game; // supaya qState/introState bisa dipakai segera
     go(introState(1), upd);
   }
 
   function replay() {
-    const r = S.room; const upd = { game: null, 'meta/gen': ((r.meta && r.meta.gen) || 0) + 1 };
+    const r = S.room; const g = r.game || {};
+    // riwayat soal & jenis level disimpan agar ronde berikutnya terasa baru
+    const upd = { game: { used: g.used || [], lastTypes: g.lastTypes || [] }, 'meta/gen': ((r.meta && r.meta.gen) || 0) + 1 };
     Object.entries(r.players || {}).forEach(([id, p]) => {
       if (!p || !p.name || p.online === false) { upd['players/' + id] = null; return; }
-      Object.assign(upd, { [`players/${id}/score`]: 0, [`players/${id}/streak`]: 0, [`players/${id}/best`]: 0, [`players/${id}/correct`]: 0, [`players/${id}/lastQ`]: -1, [`players/${id}/lastRes`]: '', [`players/${id}/lastPts`]: 0, [`players/${id}/lastPick`]: '' });
+      resetFor(upd, id);
     });
     go({ phase: 'lobby' }, upd);
   }
 
+  /* ================= Gelar & penghargaan ================= */
+  // Peringkat terakhir dapat gelar khusus bila pemain minimal 4 orang
+  function titleFor(i, n) {
+    if (TITLE_LAST && n >= 4 && i === n - 1) return TITLE_LAST;
+    return TITLES[i] || TITLE_REST;
+  }
+  function awardsOf(r) {
+    const list = players(r); const out = [];
+    const combo = list.filter(p => (p.best || 0) >= 3).sort((a, b) => b.best - a.best)[0];
+    if (combo) out.push({ t: 'Raja Combo', who: combo, v: `${combo.best} benar beruntun` });
+    const fast = list.filter(p => (p.correct || 0) >= 3 && p.tsum).map(p => Object.assign({ avg: p.tsum / p.correct }, p)).sort((a, b) => a.avg - b.avg)[0];
+    if (fast) out.push({ t: 'Si Kilat', who: fast, v: `rata-rata ${fast.avg.toFixed(1).replace('.', ',')} detik per jawaban benar` });
+    return out;
+  }
+
   /* ================= Komponen tampilan ================= */
   function topbar(level) {
-    const segs = LEVELS.map((L, i) => `<i class="seg ${i + 1 < level ? 'done' : i + 1 === level ? 'now' : ''}"></i>`).join('');
+    const total = (S.room && S.room.game && S.room.game.levels && S.room.game.levels.length) || LEVEL_COUNT;
+    const segs = Array.from({ length: total }, (_, i) => `<i class="seg ${i + 1 < level ? 'done' : i + 1 === level ? 'now' : ''}"></i>`).join('');
     const m = me();
     return `<header class="top">
-      <div class="segs" role="img" aria-label="Level ${level} dari ${LEVELS.length}">${segs}</div>
+      <div class="segs" role="img" aria-label="Level ${level} dari ${total}">${segs}</div>
       <div class="me"><span class="me-name">${esc(m.name)}</span><span class="me-score" id="myScore">${fmt(m.score)}</span></div>
     </header>`;
   }
@@ -945,8 +1008,9 @@
         mv = d > 0 ? `<span class="mv up" title="Naik ${d}">▲${d}</span>` : d < 0 ? `<span class="mv down" title="Turun ${-d}">▼${-d}</span>` : '<span class="mv"></span>';
       } else mv = '<span class="mv"></span>';
       const tag = p.id === (r.meta && r.meta.hostId) ? '<small>host</small>' : (p.online === false ? '<small>offline</small>' : '');
+      const ttl = opt.titles ? `<span class="ttl">${esc(titleFor(i, list.length).t)}</span>` : '';
       return `<li class="${p.id === S.pid ? 'mine' : ''} ${p.online === false ? 'off' : ''}">
-        <span class="rk">${rank}</span>${avatar(p.name)}<span class="nm">${esc(p.name)}${tag}</span>${mv}<span class="sc">${fmt(p.score)}</span></li>`;
+        <span class="rk">${rank}</span>${avatar(p.name)}<span class="nm">${esc(p.name)}${tag}${ttl}</span>${mv}<span class="sc">${fmt(p.score)}</span></li>`;
     }).join('');
   }
 
@@ -1004,7 +1068,7 @@
             </div>
           </div>
           <button class="btn primary block" id="start">Mulai battle</button>
-          <p class="muted small">${n < 2 ? 'Bagikan link agar teman bisa masuk. Kamu juga bisa mulai sendiri untuk mencoba.' : `${n} pemain siap. Total ${per * LEVELS.length} soal.`}</p>
+          <p class="muted small">${n < 2 ? 'Bagikan link agar teman bisa masuk. Kamu juga bisa mulai sendiri untuk mencoba.' : `${n} pemain siap. Total ${per * LEVEL_COUNT} soal, jenis level diacak setiap ronde.`}</p>
         </div>`;
       $$('[data-per]', area).forEach(b => { b.onclick = () => S.net.update(`rooms/${S.code}/meta`, { perLevel: +b.dataset.per }).catch(logErr); });
       $('#start').onclick = () => { $('#start').disabled = true; startGame(); };
@@ -1063,6 +1127,17 @@
           <p class="sentence sm">${blankify(q.ex)}</p>`;
       }
       case 'builder': return `<p class="ask">Susun kata menjadi kalimat yang benar</p><p class="hint"><b>Artinya:</b> ${esc(q.hint)}</p>`;
+      case 'odd': return `<p class="ask">Tiga kata punya kesamaan. Mana yang <b>tidak satu kelompok</b>?</p>`;
+      case 'translate': return `<p class="ask">Pilih terjemahan bahasa Inggris yang benar</p><p class="sentence">\u201c${esc(q.text)}\u201d</p>`;
+      case 'response': return `<p class="ask">Pilih balasan yang paling tepat</p><p class="sentence">\u201c${esc(q.text)}\u201d</p>`;
+      case 'define': return `<p class="ask">Kata apa yang sesuai definisi ini?</p><p class="sentence">${esc(q.text)}</p>`;
+      case 'verb': return `<p class="ask">Tulis bentuk <b>${q.kind === 'pp' ? 'past participle (V3)' : 'past tense (V2)'}</b> dari</p><h2 class="word"><span class="hl">${esc(q.word)}</span></h2><p class="hint"><b>Arti:</b> ${esc(q.hint)}</p>`;
+      case 'listen': {
+        const can = !!window.speechSynthesis;
+        return `<p class="ask">Dengarkan, lalu pilih kalimat yang kamu dengar</p>
+          ${can ? `<div class="audio-row"><button class="btn" id="play">Putar suara</button><button class="btn" id="slow">Putar pelan</button></div>`
+                : `<p class="hint">Perangkat ini tidak mendukung suara, jadi kalimatnya ditampilkan: <b>${esc(q.audio)}</b></p>`}`;
+      }
     }
     return '';
   }
@@ -1078,7 +1153,8 @@
           <div class="tiles ${q.t === 'builder' ? 'words' : ''}" id="tiles">${q.tiles.map((t, i) => `<button class="tile" data-i="${i}">${esc(t)}</button>`).join('')}</div>
           <div class="act-row"><button class="btn" id="undo">Hapus</button><button class="btn primary" id="send" disabled>Kirim jawaban</button></div>`;
       case 'spelling':
-        return `<div class="spell"><input type="text" id="spell" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ketik ejaan di sini" aria-label="Ejaan kata"><button class="btn primary block" id="send">Kirim jawaban</button></div>`;
+      case 'verb':
+        return `<div class="spell"><input type="text" id="spell" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="${q.t === 'verb' ? 'Ketik jawaban di sini' : 'Ketik ejaan di sini'}" aria-label="Jawaban"><button class="btn primary block" id="send">Kirim jawaban</button></div>`;
       default:
         return `<div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${keys[i]}</span><span>${esc(o)}</span></button>`).join('')}</div>`;
     }
@@ -1116,6 +1192,12 @@
 
   function bindAnswer(q, st) {
     const box = $('#answer');
+    if (q.t === 'listen') {
+      const play = $('#play'), slow = $('#slow');
+      if (play) play.onclick = () => speak(q.audio, 0.9);
+      if (slow) slow.onclick = () => speak(q.audio, 0.6);
+      setTimeout(() => speak(q.audio, 0.9), 350);
+    }
     if (q.opts) {
       const btns = $$('.opt', box);
       const choose = i => {
@@ -1133,7 +1215,7 @@
       };
       return;
     }
-    if (q.t === 'spelling') {
+    if (q.t === 'spelling' || q.t === 'verb') {
       const inp = $('#spell'), send = $('#send');
       const doSend = () => {
         const v = inp.value.trim(); if (!v) { inp.focus(); return; }
@@ -1142,6 +1224,7 @@
       };
       send.onclick = doSend;
       inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } };
+      if (q.t === 'verb') { setTimeout(() => inp.focus({ preventScroll: true }), 50); return; }
       const play = $('#play'), slow = $('#slow');
       if (play) play.onclick = () => { speak(q.ans, 0.9); inp.focus({ preventScroll: true }); };
       if (slow) slow.onclick = () => { speak(q.ans, 0.55); inp.focus({ preventScroll: true }); };
@@ -1203,6 +1286,7 @@
     S.keyHandler = null;
     S.net.update(`rooms/${S.code}/players/${S.pid}`, {
       score: (m.score || 0) + pts, streak, best: Math.max(m.best || 0, streak), correct: (m.correct || 0) + (isCorrect ? 1 : 0),
+      ans: (m.ans || 0) + 1, tsum: Math.round(((m.tsum || 0) + (isCorrect ? el / 1000 : 0)) * 10) / 10,
       lastQ: idx, lastRes: isCorrect ? 'ok' : 'wrong', lastPts: pts, lastPick: String(pick)
     }).catch(e => { logErr(e); toast('Jawaban gagal terkirim. Cek koneksi.'); });
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* abaikan */ }
@@ -1289,6 +1373,12 @@
       case 'scramble': return `<p class="rv-prompt">Petunjuk: ${esc(q.hint)}</p>`;
       case 'spelling': return `<p class="rv-prompt">Ejaan kata yang berarti “${esc(q.hint)}”</p>`;
       case 'builder': return `<p class="rv-prompt">${esc(q.hint)}</p>`;
+      case 'odd': return `<p class="rv-prompt">Kata yang tidak satu kelompok</p>`;
+      case 'translate': return `<p class="rv-prompt">Terjemahan dari \u201c${esc(q.text)}\u201d</p>`;
+      case 'response': return `<p class="rv-prompt">Balasan untuk \u201c${esc(q.text)}\u201d</p>`;
+      case 'define': return `<p class="rv-prompt">${esc(q.text)}</p>`;
+      case 'listen': return `<p class="rv-prompt">Kalimat yang diucapkan</p>`;
+      case 'verb': return `<p class="rv-prompt">${q.kind === 'pp' ? 'V3 (past participle)' : 'V2 (past tense)'} dari <b>${esc(q.word)}</b></p>`;
     }
     return '';
   }
@@ -1321,8 +1411,10 @@
       <div class="bar"><span class="brand-sm">English Battle</span><span class="muted small">Room ${esc(S.code)}</span></div>
       <div class="final-head"><h1 id="champ"></h1><p id="champSub"></p></div>
       <div class="podium" id="podium"></div>
+      <section class="mytitle" id="mytitle" aria-live="polite"></section>
       <div class="mystats" id="mystats"></div>
-      <h2 class="sec-title">Peringkat lengkap</h2>
+      <ul class="awards" id="awards"></ul>
+      <h2 class="sec-title">Peringkat dan gelar</h2>
       <ol class="board" id="board"></ol>
       <div class="final-actions">
         ${isHost() ? '<button class="btn primary block" id="again">Main lagi dengan soal baru</button>' : '<p class="wait-note"><span class="dots">Menunggu host memulai ronde baru</span></p>'}
@@ -1332,9 +1424,10 @@
     $('#leave').onclick = leaveRoom;
     $('#copyRes').onclick = () => {
       const list = ranked(S.room);
-      const medal = ['🥇', '🥈', '🥉'];
-      const lines = list.map((p, i) => `${medal[i] || (i + 1) + '.'} ${p.name}: ${fmt(p.score)} poin`);
-      copy(`English Battle, hasil room ${S.code}\n\n${lines.join('\n')}`, 'Hasil disalin. Tempel di grup chat.');
+      const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
+      const lines = list.map((p, i) => `${medal[i] || (i + 1) + '.'} ${p.name}: ${fmt(p.score)} poin, gelar \u201c${titleFor(i, list.length).t}\u201d`);
+      const aw = awardsOf(S.room).map(a => `${a.t}: ${a.who.name} (${a.v})`);
+      copy(`English Battle, hasil room ${S.code}\n\n${lines.join('\n')}${aw.length ? '\n\n' + aw.join('\n') : ''}`, 'Hasil disalin. Tempel di grup chat.');
     };
     fillFinal(r);
   }
@@ -1346,17 +1439,20 @@
     h.textContent = champ ? (champ.id === S.pid ? 'Kamu juaranya!' : `${champ.name} juaranya!`) : 'Battle selesai';
     $('#champSub').textContent = champ ? `${fmt(champ.score)} poin dari ${total} soal` : '';
     const slot = (p, place) => p
-      ? `<div class="pod p${place} ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}<p class="pname">${esc(p.name)}</p><p class="pscore">${fmt(p.score)}</p><div class="block"><span class="place">${place}</span></div></div>`
+      ? `<div class="pod p${place} ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}<p class="pname">${esc(p.name)}</p><p class="ptitle">${esc(titleFor(place - 1, list.length).t)}</p><p class="pscore">${fmt(p.score)}</p><div class="block"><span class="place">${place}</span></div></div>`
       : `<div class="pod p${place} empty"><div class="block"></div></div>`;
     const pod = $('#podium');
     const sig = list.slice(0, 3).map(p => p.id + p.score).join('|');
     if (pod.dataset.sig !== sig) { pod.dataset.sig = sig; pod.innerHTML = slot(list[1], 2) + slot(list[0], 1) + slot(list[2], 3); }
     const m = me(); const myRank = list.findIndex(p => p.id === S.pid) + 1;
+    const myT = myRank ? titleFor(myRank - 1, list.length) : null;
+    $('#mytitle').innerHTML = myT ? `<p class="mt-label">Gelarmu di ronde ini</p><p class="mt-name"><span class="hl">${esc(myT.t)}</span></p><p class="mt-desc">${esc(myT.d || '')}</p>` : '';
     $('#mystats').innerHTML = `
       <div><b>#${myRank || '-'}</b><span>Peringkatmu</span></div>
       <div><b>${m.correct || 0}/${total}</b><span>Benar</span></div>
       <div><b>${m.best || 0}</b><span>Combo terbaik</span></div>`;
-    $('#board').innerHTML = boardHTML(r);
+    $('#awards').innerHTML = awardsOf(r).map(a => `<li class="${a.who.id === S.pid ? 'mine' : ''}"><b>${esc(a.t)}</b><span>${esc(a.who.name)}, ${esc(a.v)}</span></li>`).join('');
+    $('#board').innerHTML = boardHTML(r, { titles: true });
   }
 
   /* ================= Ticker tampilan ================= */

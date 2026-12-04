@@ -106,6 +106,20 @@ BAGIAN C. CARA MAIN
    Tombol "Salin hasil" menyalin rank untuk ditempel di grup chat.
    Host bisa menekan "Main lagi dengan soal baru".
 
+Isi setiap ronde:
+  10 level. Sembilan jenis permainan dipilih acak dari 15 jenis (urut dari
+  mudah ke sulit), lalu ditutup Final Mix yang mencampur semua jenis.
+  Saat host menekan "Main lagi", jenis level diutamakan yang belum dimainkan
+  dan soal yang sudah keluar tidak diulang sampai stoknya habis. Riwayat
+  soal disimpan di room dan di perangkat host.
+
+Gelar di akhir ronde:
+  Setiap peringkat mendapat gelar unik, misalnya peringkat 1 "The Native
+  Speaker", peringkat 2 "Grammar Guardian", peringkat 3 "Vocab Ninja".
+  Posisi terakhir (minimal 4 pemain) mendapat gelar khusus
+  "Sorry, Can You Repeat?". Ada juga penghargaan Raja Combo (benar beruntun
+  terpanjang) dan Si Kilat (rata-rata waktu jawab benar tercepat).
+
 Sistem skor:
   Jawaban benar      500 sampai 1.000 poin, makin cepat makin besar
   Combo              tiap jawaban benar beruntun menambah bonus +100,
@@ -122,22 +136,37 @@ Tips:
   Putar pelan, plus arti dan contoh kalimat sebagai petunjuk.
 
 
-BAGIAN D. MENAMBAH ATAU MENGUBAH SOAL
+BAGIAN D. MENAMBAH ATAU MENGUBAH SOAL DAN GELAR
 -------------------------------------------------
 
-Buka questions.js. Setiap jenis permainan punya kelompoknya sendiri
-(vocab, emoji, synant, scramble, spelling, grammar, tf, builder, idiom).
+Buka questions.js. Setiap jenis permainan punya kelompoknya sendiri:
+
+  vocab      arti kata             w = kata, a = arti benar, o = 3 arti salah
+  emoji      idiom dari emoji      e = emoji, a = idiom benar, o = 3 idiom lain
+  odd        odd one out           a = kata yang beda, o = 3 kata sekelompok
+  tf         true or false         s = kalimat, a = true/false
+  synant     synonym & antonym     w = kata, k = synonym/antonym, a, o
+  define     definition dash       d = definisi, a = kata benar, o = 3 kata lain
+  response   smart reply           s = ucapan, a = balasan tepat, o = 3 balasan janggal
+  translate  translate it          s = kalimat Indonesia, a = terjemahan benar, o
+  verb       irregular verbs       w = kata dasar, k = past/pp, a = jawaban, alt
+  scramble   word scramble         w = KATA, h = petunjuk
+  listen     listen & pick         s = kalimat diucapkan, o = 3 kalimat bunyi mirip
+  spelling   spelling bee          w = kata, h = arti, ex = contoh (___ = kosong)
+  grammar    grammar fix           s = kalimat (___ = kosong), a, o, exp
+  idiom      idiom & phrasal verb  s, a, o, exp (ask = pertanyaan khusus, opsional)
+  builder    sentence builder      s = kalimat utuh, h = artinya
+
 Salin satu baris yang sudah ada, lalu ganti isinya. Contoh grammar:
 
   { s: "She ___ the email yesterday.", a: "sent", o: ["send", "sends", "has send"], exp: "Yesterday menandakan past simple." },
 
-  s   = kalimat soal, tanda ___ menjadi bagian kosong
-  a   = jawaban benar
-  o   = tiga pilihan salah
-  exp = pembahasan singkat (opsional)
+exp = pembahasan singkat (opsional), muncul setelah jawaban dibuka.
+Makin banyak soal per kelompok, makin lama sebelum soal mulai berulang.
 
-Usahakan setiap kelompok punya minimal 14 soal agar Final Mix tetap
-bervariasi, terutama kalau memilih 7 soal per level.
+Mengubah gelar: edit daftar EB_TITLES di bagian atas questions.js.
+Urutannya sama dengan peringkat (baris pertama = juara 1).
+EB_TITLE_LAST untuk posisi terakhir, EB_TITLE_REST untuk peringkat 11 ke bawah.
 
 
 BAGIAN E. SERVER, PRIVASI, DAN KAPASITAS

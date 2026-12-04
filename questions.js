@@ -1,21 +1,50 @@
 /*
-  English Battle: bank soal & daftar level
-  Mau menambah soal? Cukup tambahkan baris baru dengan format yang sama di kelompok yang sesuai.
-  Setiap kelompok idealnya punya minimal 14 soal agar Final Mix tetap bervariasi.
+  English Battle: bank soal, jenis permainan, dan gelar peringkat.
+
+  Cara kerja ronde: setiap ronde berisi 10 level. Sembilan jenis permainan dipilih acak
+  dari daftar EB_GAMES (diutamakan yang belum dimainkan di ronde sebelumnya, diurutkan
+  dari mudah ke sulit), lalu ditutup Final Mix. Soal yang sudah pernah keluar tidak
+  diulang sampai stok soal jenis itu habis.
+
+  Mau menambah soal? Salin satu baris di kelompok yang sesuai, lalu ganti isinya.
+  tier: 1 mudah, 2 sedang, 3 sulit, 4 paling sulit.
 */
 
-window.EB_LEVELS = [
-  { type: "vocab",    name: "Vocab Blitz",            desc: "Pilih arti kata bisnis yang tepat.",                 time: 15 },
-  { type: "emoji",    name: "Emoji Idioms",           desc: "Tebak idiom kantor dari rangkaian emoji.",           time: 15 },
-  { type: "synant",   name: "Synonym & Antonym",      desc: "Cari padanan atau lawan kata.",                      time: 15 },
-  { type: "scramble", name: "Word Scramble",          desc: "Ketuk huruf untuk menyusun kata yang benar.",        time: 30 },
-  { type: "spelling", name: "Spelling Bee",           desc: "Dengarkan kata, lalu ketik ejaannya.",               time: 30 },
-  { type: "grammar",  name: "Grammar Fix",            desc: "Lengkapi kalimat dengan bentuk yang benar.",         time: 20 },
-  { type: "tf",       name: "True or False",          desc: "Kalimatnya benar atau salah? Putuskan cepat.",       time: 10 },
-  { type: "builder",  name: "Sentence Builder",       desc: "Ketuk kata sesuai urutan kalimat yang benar.",       time: 40 },
-  { type: "idiom",    name: "Idioms & Phrasal Verbs", desc: "Ungkapan yang sering muncul di email dan meeting.",  time: 15 },
-  { type: "mix",      name: "Final Mix",              desc: "Campuran semua jenis soal. Penentuan juara.",        time: 0 }
+window.EB_GAMES = [
+  { type: "vocab",     tier: 1, name: "Vocab Blitz",            desc: "Pilih arti kata yang tepat.",                         time: 15 },
+  { type: "emoji",     tier: 1, name: "Emoji Idioms",           desc: "Tebak idiom dari rangkaian emoji.",                   time: 15 },
+  { type: "odd",       tier: 1, name: "Odd One Out",            desc: "Cari satu kata yang tidak satu kelompok.",            time: 15 },
+  { type: "tf",        tier: 2, name: "True or False",          desc: "Kalimatnya benar atau salah? Putuskan cepat.",        time: 10 },
+  { type: "synant",    tier: 2, name: "Synonym & Antonym",      desc: "Cari padanan atau lawan kata.",                       time: 15 },
+  { type: "define",    tier: 2, name: "Definition Dash",        desc: "Tebak kata dari definisinya.",                        time: 15 },
+  { type: "response",  tier: 2, name: "Smart Reply",            desc: "Pilih balasan paling pas untuk percakapan.",          time: 20 },
+  { type: "translate", tier: 2, name: "Translate It",           desc: "Pilih terjemahan bahasa Inggris yang benar.",         time: 20 },
+  { type: "verb",      tier: 3, name: "Irregular Verbs",        desc: "Ketik bentuk V2 atau V3 dari kata kerja.",            time: 20 },
+  { type: "scramble",  tier: 3, name: "Word Scramble",          desc: "Ketuk huruf untuk menyusun kata yang benar.",         time: 30 },
+  { type: "listen",    tier: 3, name: "Listen & Pick",          desc: "Dengarkan kalimat, pilih yang kamu dengar.",          time: 25 },
+  { type: "spelling",  tier: 3, name: "Spelling Bee",           desc: "Dengarkan kata, lalu ketik ejaannya.",                time: 30 },
+  { type: "grammar",   tier: 3, name: "Grammar Fix",            desc: "Lengkapi kalimat dengan bentuk yang benar.",          time: 20 },
+  { type: "idiom",     tier: 3, name: "Idioms & Phrasal Verbs", desc: "Ungkapan yang sering muncul sehari-hari dan di kantor.", time: 15 },
+  { type: "builder",   tier: 4, name: "Sentence Builder",       desc: "Ketuk kata sesuai urutan kalimat yang benar.",        time: 40 }
 ];
+window.EB_FINAL = { type: "mix", name: "Final Mix", desc: "Campuran semua jenis soal. Penentuan juara.", time: 0 };
+window.EB_LEVEL_COUNT = 10;
+
+/* Gelar di layar hasil akhir. Urutan = peringkat 1, 2, 3, dst. */
+window.EB_TITLES = [
+  { t: "The Native Speaker", d: "Lancarnya bikin orang mengira kamu lahir di London." },
+  { t: "Grammar Guardian",   d: "Tenses meleset sedikit, kamu langsung tahu." },
+  { t: "Vocab Ninja",        d: "Kosakata keluar diam-diam, tiba-tiba tepat sasaran." },
+  { t: "Idiom Hunter",       d: "Ungkapan seaneh apa pun berhasil kamu jinakkan." },
+  { t: "Fluent Fighter",     d: "Belum sempurna, tapi sudah berani tempur." },
+  { t: "Spelling Samurai",   d: "Huruf demi huruf, tebasannya rapi." },
+  { t: "Sentence Explorer",  d: "Hobi menjelajah kalimat, kadang nyasar sedikit." },
+  { t: "Rising Speaker",     d: "Bintangnya mulai terang, tinggal tambah jam terbang." },
+  { t: "Brave Learner",      d: "Salah itu biasa, yang penting terus maju." },
+  { t: "Code Mixer",         d: "Which is, basically, literally kamu masih campur-campur." }
+];
+window.EB_TITLE_REST = { t: "Future Native Speaker", d: "Perjalananmu baru dimulai. See you at the top!" };
+window.EB_TITLE_LAST = { t: "Sorry, Can You Repeat?", d: "Tenang, semua juara pernah duduk di posisi ini." };
 
 window.EB_BANK = {
 
@@ -36,7 +65,33 @@ window.EB_BANK = {
     { w: "Tentative",   a: "Bersifat sementara dan belum pasti",              o: ["Sudah final", "Sangat mendesak", "Sudah dibatalkan"] },
     { w: "Benchmark",   a: "Tolok ukur untuk membandingkan kinerja",          o: ["Target penjualan bulanan", "Logo perusahaan", "Batas waktu proyek"] },
     { w: "Headcount",   a: "Jumlah karyawan",                                 o: ["Jumlah kepala divisi", "Daftar hadir rapat", "Hasil voting tim"] },
-    { w: "Invoice",     a: "Faktur tagihan",                                  o: ["Surat penawaran harga", "Bukti transfer", "Laporan stok gudang"] }
+    { w: "Invoice",     a: "Faktur tagihan",                                  o: ["Surat penawaran harga", "Bukti transfer", "Laporan stok gudang"] },
+
+    /* Tambahan: topik umum */
+    { w: "Grateful", a: "Bersyukur, berterima kasih", o: ["Sombong", "Gelisah", "Bosan"] },
+    { w: "Ancient", a: "Kuno, sangat tua", o: ["Modern", "Mahal", "Rapuh"] },
+    { w: "Brave", a: "Berani", o: ["Malas", "Pemalu", "Ceroboh"] },
+    { w: "Curious", a: "Penasaran, ingin tahu", o: ["Marah", "Puas", "Bingung"] },
+    { w: "Exhausted", a: "Sangat lelah", o: ["Sangat lapar", "Sangat senang", "Sangat kaya"] },
+    { w: "Delicious", a: "Lezat", o: ["Pedas", "Basi", "Hambar"] },
+    { w: "Neighbor", a: "Tetangga", o: ["Saudara kandung", "Tamu", "Teman sekelas"] },
+    { w: "Borrow", a: "Meminjam dari orang lain", o: ["Meminjamkan ke orang lain", "Membeli", "Mengembalikan"] },
+    { w: "Crowded", a: "Ramai, penuh sesak", o: ["Sepi", "Bersih", "Berangin"] },
+    { w: "Generous", a: "Murah hati, dermawan", o: ["Pelit", "Pemarah", "Pendiam"] },
+    { w: "Journey", a: "Perjalanan", o: ["Penginapan", "Tujuan", "Bagasi"] },
+    { w: "Recipe", a: "Resep masakan", o: ["Struk belanja", "Daftar menu", "Bahan baku"] },
+    { w: "Shy", a: "Pemalu", o: ["Cerewet", "Percaya diri", "Lucu"] },
+    { w: "Wealthy", a: "Kaya raya", o: ["Sehat", "Bijaksana", "Terkenal"] },
+    { w: "Disappointed", a: "Kecewa", o: ["Terkejut", "Bersemangat", "Lega"] },
+    { w: "Rarely", a: "Jarang", o: ["Sering", "Selalu", "Setiap hari"] },
+    { w: "Weird", a: "Aneh", o: ["Membosankan", "Menarik", "Biasa saja"] },
+    { w: "Thirsty", a: "Haus", o: ["Lapar", "Mengantuk", "Kenyang"] },
+    { w: "Pillow", a: "Bantal", o: ["Selimut", "Kasur", "Tirai"] },
+    { w: "Sibling", a: "Saudara kandung", o: ["Sepupu", "Keponakan", "Ipar"] },
+    { w: "Shortcut", a: "Jalan pintas", o: ["Jalan buntu", "Jalan tol", "Jalan memutar"] },
+    { w: "Rent", a: "Menyewa", o: ["Menjual", "Meminjam uang", "Membangun"] },
+    { w: "Honest", a: "Jujur", o: ["Rajin", "Sopan", "Pintar"] },
+    { w: "Allergic", a: "Alergi terhadap sesuatu", o: ["Kecanduan sesuatu", "Takut pada sesuatu", "Suka sekali pada sesuatu"] }
   ],
 
   /* Level 2: tebak idiom dari emoji */
@@ -56,7 +111,29 @@ window.EB_BANK = {
     { e: "🌳🍎⬇️", a: "Low-hanging fruit",           o: ["Bear fruit", "Cherry-pick", "Comparing apples and oranges"], exp: "Target yang paling mudah dicapai, dikerjakan lebih dulu." },
     { e: "💭📦➡️", a: "Think outside the box",       o: ["Tick the box", "Box someone in", "Out of the blue"], exp: "Berpikir kreatif di luar cara yang biasa." },
     { e: "⚾🏟️🔢", a: "A ballpark figure",          o: ["Play hardball", "Touch base", "Out of left field"], exp: "Angka perkiraan kasar, belum pasti." },
-    { e: "👁️🤝👁️", a: "See eye to eye",            o: ["Turn a blind eye", "Keep an eye on", "An eye-opener"], exp: "Sependapat atau sepaham." }
+    { e: "👁️🤝👁️", a: "See eye to eye",            o: ["Turn a blind eye", "Keep an eye on", "An eye-opener"], exp: "Sependapat atau sepaham." },
+
+    /* Tambahan: topik umum */
+    { e: "🌧️🐱🐶", a: "It's raining cats and dogs", o: ["Fight like cats and dogs", "Let the cat out of the bag", "Every dog has its day"], exp: "Hujan turun sangat deras." },
+    { e: "🐱👜", a: "Let the cat out of the bag", o: ["Curiosity killed the cat", "A bag of tricks", "It's raining cats and dogs"], exp: "Membocorkan rahasia tanpa sengaja." },
+    { e: "🦵💥🍀", a: "Break a leg", o: ["Pull someone's leg", "Cost an arm and a leg", "Get cold feet"], exp: "Semoga sukses, biasa diucapkan sebelum seseorang tampil." },
+    { e: "💪🦵💰", a: "Cost an arm and a leg", o: ["Break a leg", "Give someone a hand", "Pull someone's leg"], exp: "Harganya sangat mahal." },
+    { e: "🐦🐦🪨", a: "Kill two birds with one stone", o: ["A bird in the hand", "Birds of a feather", "Leave no stone unturned"], exp: "Sekali jalan, dua tujuan tercapai." },
+    { e: "😴💭", a: "Sleep on it", o: ["Sleep like a log", "Daydream", "Lose sleep over it"], exp: "Pikirkan dulu semalam sebelum memutuskan." },
+    { e: "🪵😴", a: "Sleep like a log", o: ["Sleep on it", "Hit the sack", "Wake up on the wrong side of the bed"], exp: "Tidur sangat nyenyak." },
+    { e: "❌☕", a: "Not my cup of tea", o: ["A storm in a teacup", "Wake up and smell the coffee", "Spill the tea"], exp: "Bukan hal yang saya sukai." },
+    { e: "🥛😭", a: "Don't cry over spilled milk", o: ["Spill the tea", "Cry wolf", "Milk it"], exp: "Tidak ada gunanya menyesali hal yang sudah terjadi." },
+    { e: "🐺📢", a: "Cry wolf", o: ["A wolf in sheep's clothing", "A lone wolf", "Don't cry over spilled milk"], exp: "Memberi peringatan palsu, sampai akhirnya tidak dipercaya lagi." },
+    { e: "🐑🐺", a: "A wolf in sheep's clothing", o: ["Cry wolf", "The black sheep", "A lone wolf"], exp: "Orang jahat yang berpura-pura baik." },
+    { e: "🐑⚫", a: "The black sheep", o: ["A wolf in sheep's clothing", "Black and white", "Count sheep"], exp: "Anggota yang dianggap berbeda atau memalukan dalam keluarga atau kelompok." },
+    { e: "🔵🌕", a: "Once in a blue moon", o: ["Over the moon", "Out of the blue", "Shoot for the moon"], exp: "Sangat jarang terjadi." },
+    { e: "🌕🤩", a: "Over the moon", o: ["Once in a blue moon", "Over the hill", "Under the weather"], exp: "Sangat bahagia." },
+    { e: "🫘🗣️", a: "Spill the beans", o: ["Full of beans", "Cool as a cucumber", "Not my cup of tea"], exp: "Membocorkan rahasia." },
+    { e: "🥒😎", a: "Cool as a cucumber", o: ["Spill the beans", "A hot potato", "A couch potato"], exp: "Sangat tenang, tidak panik sedikit pun." },
+    { e: "🛋️🥔", a: "A couch potato", o: ["A hot potato", "Cool as a cucumber", "Small potatoes"], exp: "Orang malas yang kerjanya rebahan sambil nonton TV." },
+    { e: "🔥🥔", a: "A hot potato", o: ["A couch potato", "Hot under the collar", "Cool as a cucumber"], exp: "Isu sensitif yang sulit ditangani." },
+    { e: "🤐🔒", a: "My lips are sealed", o: ["Read my lips", "Lip service", "Keep your chin up"], exp: "Saya akan menjaga rahasia ini." },
+    { e: "🧊🏔️", a: "The tip of the iceberg", o: ["Break the ice", "Skate on thin ice", "The cold shoulder"], exp: "Baru sebagian kecil dari masalah yang jauh lebih besar." }
   ],
 
   /* Level 3: synonym (padanan) dan antonym (lawan kata) */
@@ -76,7 +153,32 @@ window.EB_BANK = {
     { w: "flexible",      k: "antonym", a: "rigid",      o: ["adaptable", "versatile", "open"] },
     { w: "strengthen",    k: "antonym", a: "weaken",     o: ["reinforce", "boost", "support"] },
     { w: "mandatory",     k: "antonym", a: "optional",   o: ["required", "compulsory", "essential"] },
-    { w: "retain",        k: "antonym", a: "lose",       o: ["keep", "hold", "maintain"] }
+    { w: "retain",        k: "antonym", a: "lose",       o: ["keep", "hold", "maintain"] },
+
+    /* Tambahan: topik umum */
+    { w: "happy", k: "synonym", a: "joyful", o: ["angry", "tired", "lonely"] },
+    { w: "huge", k: "synonym", a: "enormous", o: ["tiny", "narrow", "light"] },
+    { w: "quick", k: "synonym", a: "rapid", o: ["slow", "gentle", "late"] },
+    { w: "smart", k: "synonym", a: "intelligent", o: ["foolish", "lazy", "rude"] },
+    { w: "buy", k: "synonym", a: "purchase", o: ["sell", "borrow", "rent"] },
+    { w: "choose", k: "synonym", a: "select", o: ["reject", "ignore", "lose"] },
+    { w: "scared", k: "synonym", a: "afraid", o: ["brave", "calm", "proud"] },
+    { w: "hide", k: "synonym", a: "conceal", o: ["reveal", "find", "show"] },
+    { w: "rich", k: "synonym", a: "wealthy", o: ["poor", "broke", "needy"] },
+    { w: "tired", k: "synonym", a: "weary", o: ["energetic", "alert", "lively"] },
+    { w: "ancient", k: "antonym", a: "modern", o: ["old", "historic", "antique"] },
+    { w: "generous", k: "antonym", a: "stingy", o: ["kind", "giving", "charitable"] },
+    { w: "arrive", k: "antonym", a: "depart", o: ["reach", "enter", "come"] },
+    { w: "include", k: "antonym", a: "exclude", o: ["contain", "involve", "add"] },
+    { w: "maximum", k: "antonym", a: "minimum", o: ["highest", "peak", "total"] },
+    { w: "victory", k: "antonym", a: "defeat", o: ["success", "triumph", "win"] },
+    { w: "polite", k: "antonym", a: "rude", o: ["courteous", "kind", "respectful"] },
+    { w: "cheap", k: "antonym", a: "expensive", o: ["affordable", "low-cost", "inexpensive"] },
+    { w: "noisy", k: "antonym", a: "quiet", o: ["loud", "busy", "crowded"] },
+    { w: "empty", k: "antonym", a: "full", o: ["vacant", "bare", "hollow"] },
+    { w: "asleep", k: "antonym", a: "awake", o: ["tired", "sleepy", "resting"] },
+    { w: "guilty", k: "antonym", a: "innocent", o: ["responsible", "ashamed", "wrong"] },
+    { w: "shallow", k: "antonym", a: "deep", o: ["thin", "flat", "low"] }
   ],
 
   /* Level 4: susun huruf acak, h = petunjuk */
@@ -96,7 +198,31 @@ window.EB_BANK = {
     { w: "PROPOSAL",  h: "Usulan tertulis untuk klien atau atasan" },
     { w: "COLLEAGUE", h: "Rekan kerja" },
     { w: "PROMOTION", h: "Kenaikan jabatan" },
-    { w: "SCHEDULE",  h: "Jadwal" }
+    { w: "SCHEDULE",  h: "Jadwal" },
+
+    /* Tambahan: topik umum */
+    { w: "BIRTHDAY", h: "Hari ulang tahun" },
+    { w: "WEATHER", h: "Cuaca" },
+    { w: "HOLIDAY", h: "Hari libur" },
+    { w: "MORNING", h: "Pagi hari" },
+    { w: "FAMILY", h: "Keluarga" },
+    { w: "BREAKFAST", h: "Sarapan" },
+    { w: "PASSPORT", h: "Dokumen wajib untuk ke luar negeri" },
+    { w: "AIRPORT", h: "Bandara" },
+    { w: "MOUNTAIN", h: "Gunung" },
+    { w: "JOURNEY", h: "Perjalanan" },
+    { w: "MEDICINE", h: "Obat" },
+    { w: "BICYCLE", h: "Sepeda" },
+    { w: "PICTURE", h: "Gambar, foto" },
+    { w: "HOSPITAL", h: "Rumah sakit" },
+    { w: "LIBRARY", h: "Perpustakaan" },
+    { w: "UMBRELLA", h: "Payung" },
+    { w: "VILLAGE", h: "Desa" },
+    { w: "DINNER", h: "Makan malam" },
+    { w: "CHICKEN", h: "Ayam" },
+    { w: "SCIENCE", h: "Ilmu pengetahuan" },
+    { w: "WINDOW", h: "Jendela" },
+    { w: "VACATION", h: "Liburan panjang (istilah Amerika)" }
   ],
 
   /* Level 5: ejaan yang sering salah, h = arti, ex = contoh kalimat */
@@ -116,7 +242,29 @@ window.EB_BANK = {
     { w: "entrepreneur",  h: "pengusaha",              ex: "She is a young ___ from Bandung." },
     { w: "business",      h: "bisnis, usaha",          ex: "How is your ___ going?" },
     { w: "calendar",      h: "kalender",               ex: "I have added the meeting to my ___." },
-    { w: "acknowledge",   h: "mengakui, mengonfirmasi penerimaan", ex: "Please ___ receipt of this letter." }
+    { w: "acknowledge",   h: "mengakui, mengonfirmasi penerimaan", ex: "Please ___ receipt of this letter." },
+
+    /* Tambahan: topik umum */
+    { w: "beautiful", h: "cantik, indah", ex: "What a ___ view!" },
+    { w: "tomorrow", h: "besok", ex: "See you ___ morning." },
+    { w: "February", h: "Februari", ex: "My birthday is in ___." },
+    { w: "Wednesday", h: "Rabu", ex: "The meeting is on ___." },
+    { w: "restaurant", h: "restoran", ex: "Let's try the new ___ downtown." },
+    { w: "embarrassed", h: "malu", ex: "I was so ___ when I tripped." },
+    { w: "vegetable", h: "sayuran", ex: "Broccoli is my favorite ___." },
+    { w: "knowledge", h: "pengetahuan", ex: "Reading increases your ___." },
+    { w: "environment", h: "lingkungan", ex: "We must protect the ___." },
+    { w: "government", h: "pemerintah", ex: "The ___ announced a new policy." },
+    { w: "different", h: "berbeda", ex: "We have ___ opinions." },
+    { w: "interesting", h: "menarik", ex: "That's an ___ idea." },
+    { w: "believe", h: "percaya", ex: "I can't ___ it!" },
+    { w: "friend", h: "teman", ex: "She is my best ___." },
+    { w: "weird", h: "aneh", ex: "That noise sounds ___." },
+    { w: "neighbor", alt: ["neighbour"], h: "tetangga", ex: "My ___ has a cute cat." },
+    { w: "recommend", h: "merekomendasikan", ex: "Can you ___ a good hotel?" },
+    { w: "address", h: "alamat", ex: "What is your home ___?" },
+    { w: "surprise", h: "kejutan", ex: "It was a big ___." },
+    { w: "favorite", alt: ["favourite"], h: "favorit", ex: "Pizza is my ___ food." }
   ],
 
   /* Level 6: grammar, tanda ___ menjadi bagian yang dikosongkan */
@@ -135,7 +283,31 @@ window.EB_BANK = {
     { s: "___ you need any help, please contact me.", a: "Should", o: ["Would", "Could", "Shall"], exp: "“Should you need…” adalah versi formal dari “If you need…”, umum di email." },
     { s: "Our team ___ on this project since January.", a: "has been working", o: ["is working", "works", "worked"], exp: "Present perfect continuous untuk kegiatan yang dimulai di masa lalu dan masih berjalan." },
     { s: "There are ___ people in the office today than yesterday.", a: "fewer", o: ["less", "little", "much"], exp: "“Fewer” untuk benda yang bisa dihitung, “less” untuk yang tidak bisa dihitung." },
-    { s: "The report must be submitted ___ Friday at the latest.", a: "by", o: ["until", "in", "at"], exp: "“By” berarti paling lambat pada waktu tersebut." }
+    { s: "The report must be submitted ___ Friday at the latest.", a: "by", o: ["until", "in", "at"], exp: "“By” berarti paling lambat pada waktu tersebut." },
+
+    /* Tambahan: topik umum */
+    { s: "She ___ to the gym every morning.", a: "goes", o: ["go", "going", "gone"], exp: "Subjek tunggal (she) di present simple: kata kerja ditambah -s/-es." },
+    { s: "I ___ my keys. Can you help me find them?", a: "have lost", o: ["lose", "am losing", "had lose"], exp: "Present perfect untuk kejadian lampau yang dampaknya masih terasa sekarang." },
+    { s: "We were watching TV when the power ___ out.", a: "went", o: ["goes", "was going", "has gone"], exp: "Past continuous untuk kegiatan yang sedang berlangsung, past simple untuk kejadian yang memotongnya." },
+    { s: "There isn't ___ milk left in the fridge.", a: "any", o: ["some", "many", "a"], exp: "“Any” dipakai di kalimat negatif dan pertanyaan; milk tidak bisa dihitung." },
+    { s: "My birthday is ___ June.", a: "in", o: ["on", "at", "by"], exp: "“In” untuk bulan dan tahun, “on” untuk tanggal dan hari." },
+    { s: "The movie starts ___ 7 p.m.", a: "at", o: ["in", "on", "for"], exp: "“At” dipakai untuk jam." },
+    { s: "He is ___ honest man.", a: "an", o: ["a", "many", "much"], exp: "Huruf h di “honest” tidak dibaca, jadi diawali bunyi vokal dan memakai “an”." },
+    { s: "If it rains tomorrow, we ___ at home.", a: "will stay", o: ["stayed", "would have stayed", "staying"], exp: "Conditional tipe 1: if + present simple, lalu will + kata kerja." },
+    { s: "She is the ___ student in the class.", a: "tallest", o: ["taller", "most tall", "more tall"], exp: "Superlative untuk kata pendek: tambahkan -est." },
+    { s: "I'm not used to ___ up early.", a: "getting", o: ["get", "got", "be getting"], exp: "“Be used to” (terbiasa) diikuti verb-ing." },
+    { s: "They ___ in Bali since 2020.", a: "have lived", o: ["live", "are living", "lived"], exp: "Present perfect dengan “since” untuk keadaan yang dimulai di masa lalu dan masih berlangsung." },
+    { s: "The book ___ by millions of people.", a: "has been read", o: ["has read", "have been read", "is reading"], exp: "Bentuk pasif present perfect: has been + V3." },
+    { s: "You ___ smoke in the hospital. It's forbidden.", a: "mustn't", o: ["don't have to", "needn't", "may"], exp: "“Mustn't” berarti dilarang, sedangkan “don't have to” berarti tidak wajib." },
+    { s: "How ___ sugar do you want in your tea?", a: "much", o: ["many", "few", "lots"], exp: "“How much” untuk benda yang tidak bisa dihitung, seperti sugar." },
+    { s: "I wish I ___ speak French.", a: "could", o: ["can", "will", "am able"], exp: "Setelah “I wish” untuk keadaan sekarang, gunakan bentuk lampau (could)." },
+    { s: "She speaks English very ___.", a: "well", o: ["good", "best", "goodly"], exp: "“Well” adalah adverb untuk menerangkan kata kerja; “good” adalah adjective." },
+    { s: "I've known her ___ ten years.", a: "for", o: ["since", "from", "during"], exp: "“For” untuk lamanya waktu, “since” untuk titik awal waktu." },
+    { s: "Do you mind ___ the window?", a: "opening", o: ["to open", "open", "opened"], exp: "Kata kerja “mind” diikuti verb-ing." },
+    { s: "Is this bag yours? No, it isn't ___.", a: "mine", o: ["my", "me", "I"], exp: "Kata ganti kepemilikan yang berdiri sendiri: mine, yours, his, hers." },
+    { s: "Everybody ___ happy with the result.", a: "was", o: ["were", "are", "be"], exp: "“Everybody” dianggap tunggal, jadi memakai kata kerja tunggal." },
+    { s: "The train was late, ___ we missed the meeting.", a: "so", o: ["because", "although", "unless"], exp: "“So” menunjukkan akibat." },
+    { s: "He ___ to work by train yesterday.", a: "went", o: ["goes", "has gone", "was go"], exp: "“Yesterday” menandakan past simple." }
   ],
 
   /* Level 7: true or false, a = true jika kalimat sudah benar */
@@ -155,7 +327,31 @@ window.EB_BANK = {
     { s: "My boss gave me many advices.", a: false, exp: "Advice tidak bisa dijamakkan. Benar: My boss gave me a lot of advice." },
     { s: "Please revert back to me as soon as possible.", a: false, exp: "“Revert back” salah kaprah. Lebih tepat: Please get back to me as soon as possible." },
     { s: "She has been promoted to senior manager.", a: true, exp: "Bentuk pasif present perfect yang tepat." },
-    { s: "Who is in charge of this project?", a: true, exp: "“In charge of” berarti bertanggung jawab atas sesuatu." }
+    { s: "Who is in charge of this project?", a: true, exp: "“In charge of” berarti bertanggung jawab atas sesuatu." },
+
+    /* Tambahan: topik umum */
+    { s: "He don't like spicy food.", a: false, exp: "Subjek he memakai doesn't: He doesn't like spicy food." },
+    { s: "She can sings very well.", a: false, exp: "Setelah can, kata kerja kembali ke bentuk dasar: She can sing very well." },
+    { s: "I have been to Japan twice.", a: true, exp: "Present perfect untuk pengalaman." },
+    { s: "There is many people in the park.", a: false, exp: "People bermakna jamak: There are many people in the park." },
+    { s: "I am boring with this movie.", a: false, exp: "Bored = merasa bosan, boring = membosankan. Benar: I am bored with this movie." },
+    { s: "We went to the beach last Sunday.", a: true, exp: "Past simple dengan keterangan waktu lampau." },
+    { s: "She is married with a doctor.", a: false, exp: "Pasangan yang benar adalah married to: She is married to a doctor." },
+    { s: "Did you went to the party?", a: false, exp: "Setelah did, kata kerja kembali ke bentuk dasar: Did you go to the party?" },
+    { s: "I usually drink coffee in the morning.", a: true, exp: "Present simple untuk kebiasaan." },
+    { s: "He is more taller than his father.", a: false, exp: "Taller sudah bentuk perbandingan, jangan ditambah more." },
+    { s: "The children are playing in the garden.", a: true, exp: "Children bermakna jamak, jadi memakai are." },
+    { s: "I am interesting in learning English.", a: false, exp: "Interested = tertarik. Benar: I am interested in learning English." },
+    { s: "This is the most beautiful place I have ever seen.", a: true, exp: "Superlative dengan present perfect (have ever seen)." },
+    { s: "She has three childs.", a: false, exp: "Bentuk jamak child adalah children." },
+    { s: "Can you tell me where the station is?", a: true, exp: "Pertanyaan tidak langsung memakai susunan kalimat biasa: where the station is." },
+    { s: "I will call you when I will arrive.", a: false, exp: "Setelah when untuk masa depan, pakai present simple: when I arrive." },
+    { s: "He has lived here since five years.", a: false, exp: "Untuk lamanya waktu pakai for: for five years." },
+    { s: "Neither of us knows the answer.", a: true, exp: "Neither of us diperlakukan sebagai subjek tunggal dalam bahasa formal." },
+    { s: "Let's go home, it's getting late.", a: true, exp: "Ungkapan natural sehari-hari." },
+    { s: "Please return back the book tomorrow.", a: false, exp: "Return sudah berarti mengembalikan: Please return the book tomorrow." },
+    { s: "She sings beautifully.", a: true, exp: "Beautifully adalah adverb yang menerangkan sings." },
+    { s: "How long have you been waiting?", a: true, exp: "Present perfect continuous untuk menanyakan lamanya kegiatan." }
   ],
 
   /* Level 8: susun kalimat, h = arti dalam Bahasa Indonesia */
@@ -174,7 +370,29 @@ window.EB_BANK = {
     { s: "Can we move the deadline to next week?",          h: "Bisakah kita memindahkan tenggatnya ke minggu depan?" },
     { s: "Our team is presenting the results to the board.", h: "Tim kami sedang mempresentasikan hasilnya kepada direksi." },
     { s: "What time does the meeting start?",               h: "Jam berapa rapatnya dimulai?" },
-    { s: "Let me check my schedule and confirm tomorrow.",  h: "Saya cek jadwal dulu, lalu konfirmasi besok." }
+    { s: "Let me check my schedule and confirm tomorrow.",  h: "Saya cek jadwal dulu, lalu konfirmasi besok." },
+
+    /* Tambahan: topik umum */
+    { s: "What do you usually do on the weekend?", h: "Biasanya kamu ngapain di akhir pekan?" },
+    { s: "I have never seen such a beautiful sunset.", h: "Saya belum pernah melihat matahari terbenam seindah ini." },
+    { s: "Can you tell me how to get to the station?", h: "Bisakah kamu memberi tahu cara ke stasiun?" },
+    { s: "She has been learning English for two years.", h: "Dia sudah belajar bahasa Inggris selama dua tahun." },
+    { s: "It is too hot to go outside.", h: "Terlalu panas untuk keluar rumah." },
+    { s: "Could you speak a little more slowly?", h: "Bisakah kamu bicara sedikit lebih pelan?" },
+    { s: "My favorite food is fried rice with egg.", h: "Makanan favorit saya nasi goreng pakai telur." },
+    { s: "How long does it take to get there?", h: "Berapa lama waktu yang dibutuhkan untuk sampai ke sana?" },
+    { s: "I am going to visit my grandparents.", h: "Saya akan mengunjungi kakek dan nenek saya." },
+    { s: "Do you want to grab something to eat?", h: "Kamu mau cari makan?" },
+    { s: "The weather is perfect for a picnic.", h: "Cuacanya pas sekali untuk piknik." },
+    { s: "Where did you buy that nice jacket?", h: "Di mana kamu beli jaket bagus itu?" },
+    { s: "Don't forget to bring your umbrella.", h: "Jangan lupa bawa payungmu." },
+    { s: "I would rather stay at home.", h: "Saya lebih memilih di rumah saja." },
+    { s: "What time do you usually wake up?", h: "Biasanya kamu bangun jam berapa?" },
+    { s: "This is the best movie I have ever watched.", h: "Ini film terbaik yang pernah saya tonton." },
+    { s: "Is there a pharmacy near here?", h: "Apakah ada apotek di dekat sini?" },
+    { s: "Thank you so much for your help.", h: "Terima kasih banyak atas bantuanmu." },
+    { s: "Let me know when you are ready.", h: "Kabari saya kalau kamu sudah siap." },
+    { s: "I am sorry for the late reply.", h: "Maaf atas balasan yang terlambat." }
   ],
 
   /* Level 9: idiom dan phrasal verb */
@@ -193,6 +411,240 @@ window.EB_BANK = {
     { ask: "Apa arti ungkapan ini?", s: "“Let's call it a day.”", a: "Cukup sampai di sini untuk hari ini", o: ["Mari telepon klien hari ini", "Mari jadwalkan ulang", "Mari lembur malam ini"] },
     { ask: "Apa arti ungkapan ini?", s: "“It's a win-win situation.”", a: "Semua pihak sama-sama diuntungkan", o: ["Kita pasti menang tender", "Situasinya sangat sulit", "Persaingannya ketat"] },
     { ask: "Apa arti ungkapan ini?", s: "“Please keep me in the loop.”", a: "Tolong kabari saya perkembangannya", o: ["Tolong jangan libatkan saya", "Tolong ulangi penjelasannya", "Tolong tunggu saya"] },
-    { ask: "Apa arti ungkapan ini?", s: "“Let's get the ball rolling.”", a: "Mari mulai mengerjakannya", o: ["Mari istirahat sebentar", "Mari tunda dulu", "Mari main game"] }
+    { ask: "Apa arti ungkapan ini?", s: "“Let's get the ball rolling.”", a: "Mari mulai mengerjakannya", o: ["Mari istirahat sebentar", "Mari tunda dulu", "Mari main game"] },
+
+    /* Tambahan: topik umum */
+    { s: "Please ___ your shoes before entering the house.", a: "take off", o: ["take on", "take up", "take in"], exp: "Take off berarti melepas pakaian atau sepatu." },
+    { s: "I need to ___ early tomorrow for my flight.", a: "get up", o: ["get on", "get over", "get by"], exp: "Get up berarti bangun dari tempat tidur." },
+    { s: "Can you ___ my cat while I'm on holiday?", a: "look after", o: ["look for", "look up", "look into"], exp: "Look after berarti menjaga atau merawat." },
+    { s: "I'm ___ my glasses. Have you seen them?", a: "looking for", o: ["looking after", "looking up", "looking over"], exp: "Look for berarti mencari." },
+    { s: "You can ___ the word in a dictionary.", a: "look up", o: ["look after", "look out", "look down"], exp: "Look up berarti mencari informasi, misalnya di kamus." },
+    { s: "It took me a week to ___ the flu.", a: "get over", o: ["get up", "get off", "get away"], exp: "Get over berarti sembuh atau pulih dari sesuatu." },
+    { s: "Please ___ the lights when you leave.", a: "turn off", o: ["turn up", "turn into", "turn over"], exp: "Turn off berarti mematikan." },
+    { s: "Don't ___! You can do it.", a: "give up", o: ["give away", "give back", "give out"], exp: "Give up berarti menyerah." },
+    { s: "I was ___ by my grandmother in a small village.", a: "brought up", o: ["brought in", "brought out", "brought on"], exp: "Bring up berarti membesarkan anak." },
+    { s: "We ran ___ of milk, so I went to the store.", a: "out", o: ["into", "over", "away"], exp: "Run out of berarti kehabisan." },
+    { ask: "Apa arti ungkapan ini?", s: "“Hang in there.”", a: "Bertahanlah, jangan menyerah", o: ["Tunggu di sana", "Gantung di situ", "Cepat pergi dari sana"] },
+    { ask: "Apa arti ungkapan ini?", s: "“Long time no see!”", a: "Sudah lama tidak bertemu!", o: ["Lama sekali menunggu!", "Tidak bisa melihat jauh", "Sampai jumpa lagi!"] },
+    { ask: "Apa arti ungkapan ini?", s: "“I'm all ears.”", a: "Saya siap mendengarkan", o: ["Telinga saya sakit", "Saya tidak mau dengar", "Saya sudah tahu semuanya"] },
+    { ask: "Apa arti ungkapan ini?", s: "“It's on me.”", a: "Saya yang traktir", o: ["Itu salah saya", "Itu ada di atas saya", "Itu tanggung jawabmu"] },
+    { ask: "Apa arti ungkapan ini?", s: "“Speak of the devil!”", a: "Baru dibicarakan, orangnya muncul", o: ["Jangan bicara sembarangan", "Ada hantu!", "Bicaralah yang jujur"] },
+    { ask: "Apa arti ungkapan ini?", s: "“Easy peasy.”", a: "Gampang banget", o: ["Pelan-pelan saja", "Kacang polong", "Santai dulu"] },
+    { ask: "Apa arti ungkapan ini?", s: "“My bad.”", a: "Itu salah saya", o: ["Saya sedang sedih", "Itu milik saya", "Hari yang buruk"] },
+    { ask: "Apa arti ungkapan ini?", s: "“Time to hit the sack.”", a: "Waktunya tidur", o: ["Waktunya memukul karung", "Waktunya mulai bekerja", "Waktunya belanja"] },
+    { ask: "Apa arti ungkapan ini?", s: "“Better late than never.”", a: "Lebih baik terlambat daripada tidak sama sekali", o: ["Lebih baik datang paling awal", "Terlambat itu hal yang wajar", "Jangan pernah terlambat"] }
+  ],
+
+  /* Odd One Out: a = kata yang beda sendiri, o = tiga kata sekelompok */
+  odd: [
+    { a: "carrot", o: ["apple", "banana", "mango"], exp: "Carrot itu sayuran, sisanya buah." },
+    { a: "chair", o: ["dog", "cat", "rabbit"], exp: "Chair adalah benda, sisanya hewan." },
+    { a: "March", o: ["Monday", "Friday", "Sunday"], exp: "March nama bulan, sisanya nama hari." },
+    { a: "run", o: ["happy", "sad", "angry"], exp: "Run kata kerja, sisanya kata sifat untuk perasaan." },
+    { a: "spoon", o: ["shirt", "jacket", "trousers"], exp: "Spoon alat makan, sisanya pakaian." },
+    { a: "doctor", o: ["hospital", "school", "office"], exp: "Doctor adalah profesi, sisanya tempat." },
+    { a: "thirteen", o: ["ten", "twenty", "thirty"], exp: "Thirteen bukan kelipatan sepuluh." },
+    { a: "piano", o: ["football", "tennis", "basketball"], exp: "Piano alat musik, sisanya olahraga." },
+    { a: "ocean", o: ["kitchen", "bedroom", "bathroom"], exp: "Ocean bukan ruangan di rumah." },
+    { a: "went", o: ["go", "eat", "swim"], exp: "Went bentuk lampau, sisanya bentuk dasar." },
+    { a: "nurse", o: ["hammer", "screwdriver", "saw"], exp: "Nurse profesi, sisanya perkakas." },
+    { a: "Thailand", o: ["Tokyo", "Paris", "London"], exp: "Thailand nama negara, sisanya nama kota." },
+    { a: "winter", o: ["red", "blue", "green"], exp: "Winter nama musim, sisanya warna." },
+    { a: "elephant", o: ["ant", "bee", "butterfly"], exp: "Elephant bukan serangga." },
+    { a: "penguin", o: ["eagle", "parrot", "sparrow"], exp: "Semuanya burung, tapi hanya penguin yang tidak bisa terbang." },
+    { a: "whale", o: ["shark", "tuna", "salmon"], exp: "Whale adalah mamalia, sisanya ikan." },
+    { a: "although", o: ["table", "window", "door"], exp: "Although kata sambung, sisanya kata benda." },
+    { a: "library", o: ["librarian", "teacher", "engineer"], exp: "Library tempat, sisanya profesi." },
+    { a: "ears", o: ["shoes", "socks", "gloves"], exp: "Ears anggota tubuh, sisanya barang yang dipakai." },
+    { a: "Moon", o: ["Mars", "Venus", "Jupiter"], exp: "Moon bukan planet, sisanya planet." },
+    { a: "brave", o: ["brother", "sister", "cousin"], exp: "Brave kata sifat, sisanya anggota keluarga." },
+    { a: "breakfast", o: ["fork", "knife", "plate"], exp: "Breakfast waktu makan, sisanya peralatan makan." },
+    { a: "smile", o: ["thunder", "lightning", "storm"], exp: "Smile bukan fenomena cuaca." },
+    { a: "deadline", o: ["keyboard", "mouse", "monitor"], exp: "Deadline bukan perangkat komputer." },
+    { a: "cousin", o: ["aunt", "niece", "daughter"], exp: "Cousin bisa laki-laki atau perempuan, sisanya selalu perempuan." },
+    { a: "write", o: ["pen", "pencil", "marker"], exp: "Write kata kerja, sisanya alat tulis." },
+    { a: "Indonesia", o: ["English", "Japanese", "Spanish"], exp: "Indonesia nama negara, sisanya nama bahasa (bahasanya disebut Indonesian)." },
+    { a: "kilogram", o: ["meter", "centimeter", "kilometer"], exp: "Kilogram satuan berat, sisanya satuan panjang." },
+    { a: "pilot", o: ["airport", "runway", "terminal"], exp: "Pilot orang, sisanya bagian dari bandara." },
+    { a: "invoice", o: ["Monday", "Tuesday", "Thursday"], exp: "Invoice dokumen tagihan, sisanya nama hari." }
+  ],
+
+  /* Translate It: s = kalimat Indonesia, a = terjemahan benar, o = tiga terjemahan salah */
+  translate: [
+    { s: "Saya sudah makan.", a: "I have eaten.", o: ["I already eat.", "I am eat.", "I has eaten."] },
+    { s: "Dia tidak suka kopi.", a: "She doesn't like coffee.", o: ["She don't like coffee.", "She not like coffee.", "She isn't like coffee."] },
+    { s: "Berapa harganya?", a: "How much is it?", o: ["How many is it?", "What price it is?", "How much it is?"] },
+    { s: "Saya sedang dalam perjalanan.", a: "I'm on my way.", o: ["I'm in my way.", "I'm at my way.", "I'm my way on."], exp: "“In my way” justru berarti menghalangi jalan." },
+    { s: "Boleh saya bertanya?", a: "May I ask a question?", o: ["May I asking a question?", "Can I to ask a question?", "May I ask question you?"] },
+    { s: "Kami sudah tinggal di Jakarta selama lima tahun.", a: "We have lived in Jakarta for five years.", o: ["We live in Jakarta since five years.", "We are living in Jakarta for five years ago.", "We lived in Jakarta since five years."] },
+    { s: "Jangan khawatir.", a: "Don't worry.", o: ["Not worry.", "Don't worrying.", "No worry you."] },
+    { s: "Saya lapar sekali.", a: "I'm very hungry.", o: ["I'm very hunger.", "I very hungry.", "I have very hungry."] },
+    { s: "Hati-hati di jalan!", a: "Have a safe trip!", o: ["Heart-heart on the road!", "Careful in the street you!", "Be care at the way!"] },
+    { s: "Saya tidak mengerti.", a: "I don't understand.", o: ["I not understand.", "I am not understand.", "I doesn't understand."] },
+    { s: "Dia lebih tinggi dari saya.", a: "He is taller than me.", o: ["He is more tall than me.", "He taller from me.", "He is tall than me."] },
+    { s: "Silakan duduk.", a: "Please have a seat.", o: ["Please sitting.", "Please seat down.", "Please to sit."] },
+    { s: "Saya kangen kamu.", a: "I miss you.", o: ["I miss with you.", "I am missing to you.", "I longing you."] },
+    { s: "Sudah berapa lama kamu belajar bahasa Inggris?", a: "How long have you been learning English?", o: ["How long you learn English?", "How long are you learning English since?", "How long time you study English?"] },
+    { s: "Tolong matikan lampunya.", a: "Please turn off the light.", o: ["Please die the light.", "Please close the light.", "Please turn on the light."], exp: "Untuk lampu dan alat elektronik, pakai turn off, bukan close." },
+    { s: "Saya terlambat karena macet.", a: "I was late because of the traffic jam.", o: ["I late because traffic jam.", "I was late because the traffic jam.", "I am late cause of jam traffic."] },
+    { s: "Kamu mau minum apa?", a: "What would you like to drink?", o: ["What you want drink?", "You want drink what?", "What would you like drink?"] },
+    { s: "Saya sudah di sini sejak pagi.", a: "I have been here since this morning.", o: ["I am here since morning.", "I was here since this morning.", "I have been here for this morning."] },
+    { s: "Ini bukan salahmu.", a: "It's not your fault.", o: ["It's not your wrong.", "This is not your false.", "It's not your mistakes."] },
+    { s: "Saya baru saja tiba.", a: "I have just arrived.", o: ["I just arrive.", "I am just arrived.", "I have just arrive."] },
+    { s: "Apakah kamu sudah selesai?", a: "Have you finished?", o: ["Are you finish?", "Do you already finish?", "Have you finish?"] },
+    { s: "Saya setuju denganmu.", a: "I agree with you.", o: ["I am agree with you.", "I agree to you.", "I agreeing with you."] },
+    { s: "Bisakah kamu membantu saya?", a: "Can you help me?", o: ["Can you helping me?", "Can you to help me?", "Are you can help me?"] },
+    { s: "Dompet saya hilang.", a: "I lost my wallet.", o: ["My wallet is lose.", "My wallet losted.", "I losing my wallet."] },
+    { s: "Dia sangat pandai memasak.", a: "She is very good at cooking.", o: ["She is very good in cook.", "She very clever cook.", "She is very good at cook."] },
+    { s: "Saya ingin memesan satu kopi susu.", a: "I'd like to order a coffee with milk.", o: ["I want order one coffee milk.", "I'd like ordering one milk coffee.", "I like to ordered a coffee milk."] },
+    { s: "Kita lihat nanti saja.", a: "We'll see.", o: ["We see later only.", "Let we see later.", "We will seeing."] },
+    { s: "Saya tidak sabar menunggu liburan.", a: "I can't wait for the holiday.", o: ["I can't patient for the holiday.", "I'm not patient wait holiday.", "I can't waiting the holiday."] },
+    { s: "Rapatnya dibatalkan.", a: "The meeting has been canceled.", o: ["The meeting has canceled.", "The meeting is cancel.", "The meeting was canceling."] },
+    { s: "Kamu kerja di mana?", a: "Where do you work?", o: ["Where you work?", "Where are you work?", "Where do you working?"] }
+  ],
+
+  /* Smart Reply: s = ucapan lawan bicara, a = balasan paling tepat, o = tiga balasan janggal */
+  response: [
+    { s: "Thank you so much for your help!", a: "You're welcome. Anytime!", o: ["Yes, thank you.", "Same to you.", "I'm fine, thanks."] },
+    { s: "How are you doing?", a: "I'm doing well, thanks. And you?", o: ["I'm doing my homework.", "Yes, I am.", "How do you do?"] },
+    { s: "Sorry, I'm late.", a: "No worries. We just started.", o: ["You're welcome.", "Me too.", "Congratulations!"] },
+    { s: "Would you like some coffee?", a: "Yes, please. That would be great.", o: ["Yes, I would like.", "No, I don't like you.", "I liked coffee yesterday."] },
+    { s: "Nice to meet you.", a: "Nice to meet you too.", o: ["Thank you, me too meet.", "Yes, I am nice.", "See you yesterday."] },
+    { s: "Could you pass me the salt?", a: "Sure, here you go.", o: ["Yes, I could.", "No, it's salty.", "I pass."] },
+    { s: "I passed my driving test!", a: "Congratulations! That's great news.", o: ["Sorry to hear that.", "Never mind.", "Bless you!"] },
+    { s: "(Seseorang bersin) Achoo!", a: "Bless you!", o: ["Congratulations!", "Excuse me!", "Cheers!"] },
+    { s: "My grandmother passed away last week.", a: "I'm so sorry for your loss.", o: ["Congratulations!", "That's interesting.", "Good for her."] },
+    { s: "Do you mind if I open the window?", a: "Not at all. Go ahead.", o: ["Yes, go ahead.", "No, I mind.", "Yes, please open it."], exp: "Yang ditanya “apakah kamu keberatan”. Jawaban “Not at all” berarti tidak keberatan, jadi silakan." },
+    { s: "What do you do?", a: "I'm an accountant.", o: ["I'm doing fine.", "I do my best.", "I'm watching TV."], exp: "“What do you do?” menanyakan pekerjaan." },
+    { s: "Let's grab lunch together.", a: "Sounds good! Where should we go?", o: ["Yes, I grab.", "Lunch is grabbing.", "Thank you for the lunch."] },
+    { s: "Can I take your order?", a: "Yes, I'd like the chicken soup, please.", o: ["Yes, you can take it home.", "No, it's my order.", "Order is good."] },
+    { s: "Happy New Year!", a: "Happy New Year to you too!", o: ["Thank you, same same.", "Congratulations for you!", "You're welcome."] },
+    { s: "Excuse me, where is the restroom?", a: "It's down the hall on your left.", o: ["Yes, it is.", "I'm resting now.", "No, thank you."] },
+    { s: "I'm sorry, I broke your pen.", a: "That's okay. It happens.", o: ["You're welcome.", "Good job!", "Me too."] },
+    { s: "Have a nice weekend!", a: "Thanks, you too!", o: ["Yes, I have.", "No problem.", "I'm sorry."] },
+    { s: "Is this seat taken?", a: "No, feel free to sit here.", o: ["Yes, please sit here.", "I take it.", "It's a chair."], exp: "“Taken” berarti sudah ada yang menempati. Jawaban “No” berarti kosong, silakan duduk." },
+    { s: "How long have you worked here?", a: "About three years.", o: ["Every day.", "From 8 to 5.", "By bus."] },
+    { s: "Could you speak more slowly, please?", a: "Of course. Sorry about that.", o: ["No, I'm fast.", "Yes, I could.", "Slowly is good."] },
+    { s: "Long time no see!", a: "Yeah, it's been ages! How have you been?", o: ["I can see you.", "Yes, long time.", "See you soon!"] },
+    { s: "I'm going to Bali tomorrow.", a: "Have a great trip!", o: ["Congratulations on your wedding!", "Get well soon!", "Welcome back!"] },
+    { s: "I have a terrible headache.", a: "Oh no. Maybe you should get some rest.", o: ["Great!", "Me too, good.", "Happy for you."] },
+    { s: "(Di telepon) Who's calling, please?", a: "This is Rina from the marketing team.", o: ["I am calling.", "Yes, I'm calling you.", "Rina is me calling."] },
+    { s: "What a beautiful dress!", a: "Thank you! I got it on sale.", o: ["You're welcome.", "Yes, I know you.", "No, it's not a dress."] },
+    { s: "Can you join the meeting at 3?", a: "Sure, I'll be there.", o: ["Sure, I'm there yesterday.", "Meeting is at 3.", "I can join you the meeting."] },
+    { s: "Sorry to bother you.", a: "No problem. How can I help?", o: ["Yes, you bother me.", "You're welcome.", "Never mind, goodbye."] },
+    { s: "Are you free this Saturday?", a: "I think so. What's up?", o: ["No, I'm not cheap.", "Yes, it's free of charge.", "Saturday is a day."], exp: "“Free” di sini berarti tidak sibuk, bukan gratis." }
+  ],
+
+  /* Listen & Pick: s = kalimat yang diucapkan, o = tiga kalimat dengan bunyi mirip */
+  listen: [
+    { s: "I saw a big ship in the harbor.", o: ["I saw a big sheep in the harbor.", "I saw a big chip in the harbor.", "I saw a big shop in the harbor."] },
+    { s: "Please sit on the chair.", o: ["Please set on the chair.", "Please seat on the chair.", "Please sit on the cheer."] },
+    { s: "She bought a new hat.", o: ["She bought a new hut.", "She bought a new hot.", "She bought a new heart."] },
+    { s: "The coffee is too hot.", o: ["The coffee is too hard.", "The copy is too hot.", "The coffee is so hot."] },
+    { s: "I need to buy some rice.", o: ["I need to buy some ice.", "I need to buy some lice.", "I need to buy some rise."] },
+    { s: "He likes to walk in the park.", o: ["He likes to work in the park.", "He likes to wake in the park.", "He likes to talk in the park."] },
+    { s: "Can you fill the bottle?", o: ["Can you feel the bottle?", "Can you fail the bottle?", "Can you fall the bottle?"] },
+    { s: "We live near the beach.", o: ["We leave near the beach.", "We live near the bench.", "We love near the beach."] },
+    { s: "The cat is on the bed.", o: ["The cut is on the bed.", "The cat is on the bad.", "The cap is on the bed."] },
+    { s: "I think it's free.", o: ["I sink it's free.", "I think it's three.", "I think it's tree."] },
+    { s: "Turn left at the light.", o: ["Turn left at the night.", "Turn right at the light.", "Turn lift at the light."] },
+    { s: "My birthday is on the thirteenth.", o: ["My birthday is on the thirtieth.", "My birthday is on the third.", "My birthday is on the fourteenth."] },
+    { s: "The price is fifteen dollars.", o: ["The price is fifty dollars.", "The price is five dollars.", "The price is sixteen dollars."] },
+    { s: "I'd like a glass of water.", o: ["I'd like a class of water.", "I'd like a glass of waiter.", "I like a glass of water."] },
+    { s: "Did you watch the match?", o: ["Did you wash the match?", "Did you watch the mat?", "Did you catch the match?"] },
+    { s: "She's sleeping on the sofa.", o: ["She's slipping on the sofa.", "She's sweeping the sofa.", "She's sleeping on the soap."] },
+    { s: "The meeting starts at nine thirty.", o: ["The meeting starts at nine thirteen.", "The meeting starts at five thirty.", "The meeting ends at nine thirty."] },
+    { s: "Please fill in this form.", o: ["Please feel in this form.", "Please fill in this farm.", "Please fill in this foam."] },
+    { s: "I can't find my keys.", o: ["I can find my keys.", "I can't find my kids.", "I can't fine my keys."] },
+    { s: "He works in a bank.", o: ["He walks in a bank.", "He works in a tank.", "He works in a band."] },
+    { s: "I want to live here.", o: ["I want to leave here.", "I want to love here.", "I won't live here."] },
+    { s: "That's a good idea.", o: ["That's a good idol.", "That's a wood idea.", "That's a goat idea."] },
+    { s: "I'm full, thank you.", o: ["I'm fool, thank you.", "I'm fall, thank you.", "I'm fine, thank you."] },
+    { s: "The bus is coming.", o: ["The boss is coming.", "The bath is coming.", "The bus is calming."] },
+    { s: "Pass me the pepper, please.", o: ["Pass me the paper, please.", "Pass me the people, please.", "Pass me the pepper, police."] },
+    { s: "We had a great time.", o: ["We had a grey time.", "We had a great tie.", "We hate a great time."] },
+    { s: "Let's meet at the coffee shop.", o: ["Let's meat at the coffee shop.", "Let's meet at the copy shop.", "Let's eat at the coffee shop."] },
+    { s: "My office is on the third floor.", o: ["My office is on the third flower.", "My office is on the first floor.", "My office is on the thirty floor."] }
+  ],
+
+  /* Irregular Verbs: k = past (V2) atau pp (V3), a = jawaban, alt = jawaban lain yang diterima */
+  verb: [
+    { w: "go", k: "past", a: "went", h: "pergi" },
+    { w: "eat", k: "past", a: "ate", h: "makan" },
+    { w: "see", k: "past", a: "saw", h: "melihat" },
+    { w: "buy", k: "past", a: "bought", h: "membeli" },
+    { w: "think", k: "past", a: "thought", h: "berpikir" },
+    { w: "take", k: "past", a: "took", h: "mengambil" },
+    { w: "write", k: "past", a: "wrote", h: "menulis" },
+    { w: "drink", k: "past", a: "drank", h: "minum" },
+    { w: "begin", k: "past", a: "began", h: "memulai" },
+    { w: "speak", k: "past", a: "spoke", h: "berbicara" },
+    { w: "choose", k: "past", a: "chose", h: "memilih" },
+    { w: "fly", k: "past", a: "flew", h: "terbang" },
+    { w: "teach", k: "past", a: "taught", h: "mengajar" },
+    { w: "catch", k: "past", a: "caught", h: "menangkap" },
+    { w: "bring", k: "past", a: "brought", h: "membawa" },
+    { w: "sleep", k: "past", a: "slept", h: "tidur" },
+    { w: "leave", k: "past", a: "left", h: "pergi, meninggalkan" },
+    { w: "feel", k: "past", a: "felt", h: "merasa" },
+    { w: "break", k: "past", a: "broke", h: "memecahkan" },
+    { w: "forget", k: "past", a: "forgot", h: "lupa" },
+    { w: "win", k: "past", a: "won", h: "menang" },
+    { w: "swim", k: "past", a: "swam", h: "berenang" },
+    { w: "pay", k: "past", a: "paid", h: "membayar" },
+    { w: "meet", k: "past", a: "met", h: "bertemu" },
+    { w: "understand", k: "past", a: "understood", h: "mengerti" },
+    { w: "drive", k: "past", a: "drove", h: "menyetir" },
+    { w: "learn", k: "past", a: "learned", alt: ["learnt"], h: "belajar" },
+    { w: "write", k: "pp", a: "written", h: "menulis" },
+    { w: "eat", k: "pp", a: "eaten", h: "makan" },
+    { w: "go", k: "pp", a: "gone", h: "pergi" },
+    { w: "speak", k: "pp", a: "spoken", h: "berbicara" },
+    { w: "forget", k: "pp", a: "forgotten", h: "lupa" },
+    { w: "choose", k: "pp", a: "chosen", h: "memilih" },
+    { w: "break", k: "pp", a: "broken", h: "memecahkan" },
+    { w: "fly", k: "pp", a: "flown", h: "terbang" },
+    { w: "drink", k: "pp", a: "drunk", h: "minum" },
+    { w: "give", k: "pp", a: "given", h: "memberi" },
+    { w: "know", k: "pp", a: "known", h: "mengetahui" },
+    { w: "steal", k: "pp", a: "stolen", h: "mencuri" },
+    { w: "hide", k: "pp", a: "hidden", h: "menyembunyikan" },
+    { w: "grow", k: "pp", a: "grown", h: "tumbuh" },
+    { w: "throw", k: "pp", a: "thrown", h: "melempar" },
+    { w: "get", k: "pp", a: "got", alt: ["gotten"], h: "mendapatkan" }
+  ],
+
+  /* Definition Dash: d = definisi bahasa Inggris, a = kata yang benar, o = tiga kata lain */
+  define: [
+    { d: "A person who flies an airplane.", a: "pilot", o: ["sailor", "driver", "engineer"] },
+    { d: "The meal you eat in the morning.", a: "breakfast", o: ["dinner", "lunch", "supper"] },
+    { d: "A place where you can borrow books for free.", a: "library", o: ["bookstore", "museum", "laboratory"] },
+    { d: "Water that has frozen solid.", a: "ice", o: ["steam", "dew", "mud"] },
+    { d: "The opposite of “always”.", a: "never", o: ["often", "sometimes", "usually"] },
+    { d: "A piece of paper you get after paying, showing what you bought.", a: "receipt", o: ["invoice", "menu", "coupon"] },
+    { d: "Feeling worried or nervous about something that might happen.", a: "anxious", o: ["excited", "relaxed", "grateful"] },
+    { d: "A doctor who takes care of your teeth.", a: "dentist", o: ["surgeon", "nurse", "pharmacist"] },
+    { d: "The day after today.", a: "tomorrow", o: ["yesterday", "tonight", "weekend"] },
+    { d: "A building where you can see old and interesting objects.", a: "museum", o: ["factory", "stadium", "warehouse"] },
+    { d: "To make something last longer.", a: "extend", o: ["reduce", "cancel", "repair"] },
+    { d: "A person who travels to visit places for fun.", a: "tourist", o: ["resident", "guide", "host"] },
+    { d: "A machine that keeps food cold.", a: "refrigerator", o: ["oven", "microwave", "kettle"] },
+    { d: "To say that you are sorry.", a: "apologize", o: ["complain", "promise", "refuse"] },
+    { d: "Money that people must pay to the government.", a: "tax", o: ["salary", "discount", "loan"] },
+    { d: "A long seat for several people, often found in a park.", a: "bench", o: ["stool", "sofa", "desk"] },
+    { d: "The time in the evening when the sun goes down.", a: "sunset", o: ["sunrise", "noon", "midnight"] },
+    { d: "A person you work with.", a: "colleague", o: ["neighbor", "customer", "relative"] },
+    { d: "Costing little money.", a: "cheap", o: ["luxurious", "costly", "valuable"] },
+    { d: "A sweet frozen food made from milk or cream.", a: "ice cream", o: ["pudding", "yogurt", "cake"] },
+    { d: "The place where planes take off and land.", a: "airport", o: ["harbor", "station", "garage"] },
+    { d: "A list of the food you can order in a restaurant.", a: "menu", o: ["recipe", "receipt", "bill"] },
+    { d: "The child of your aunt or uncle.", a: "cousin", o: ["nephew", "niece", "sibling"] },
+    { d: "To get money for the work you do.", a: "earn", o: ["spend", "borrow", "lend"] },
+    { d: "Full of people, with little space to move.", a: "crowded", o: ["empty", "spacious", "quiet"] },
+    { d: "A person who repairs water pipes and taps.", a: "plumber", o: ["electrician", "carpenter", "mechanic"] },
+    { d: "The money you receive regularly for your job.", a: "salary", o: ["bonus", "tax", "budget"] },
+    { d: "A short break from work to relax or eat.", a: "break", o: ["shift", "overtime", "deadline"] },
+    { d: "To move your body to the rhythm of music.", a: "dance", o: ["sing", "jog", "clap"] },
+    { d: "A written message sent through the internet.", a: "email", o: ["letter", "postcard", "poster"] }
   ]
 };
