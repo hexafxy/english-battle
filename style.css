@@ -318,3 +318,112 @@ button.slot{background:var(--ink);border-color:var(--ink);color:#fff}
 .awards li.mine{background:var(--marker-soft);border-color:var(--marker-edge)}
 .board .ttl{display:block;font-size:12.5px;font-weight:600;color:var(--muted);white-space:normal;line-height:1.3}
 .board li.mine .ttl{color:var(--ink-2)}
+
+/* ===== Mode permainan ===== */
+.tdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px;flex:none}
+.mode-now{display:grid;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 16px;margin-bottom:20px;font-size:14.5px}
+.mode-now b{font-weight:800}
+.mode-now span{color:var(--muted)}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:20px}
+.team-card{background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--tc);border-radius:var(--r-md);padding:14px;display:flex;flex-direction:column;gap:10px}
+.team-card.mine{box-shadow:0 0 0 2px var(--tc)}
+.tc-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tc-name{font-weight:800;color:var(--tc);font-size:16.5px}
+.tc-count{font-size:13px;font-weight:600;color:var(--muted)}
+.tc-members{margin:0;flex:1}
+.tc-empty{background:transparent !important;border:1px dashed var(--line-2) !important;color:var(--muted);font-weight:600;font-size:13.5px;padding:7px 12px !important}
+.tc-join{min-height:44px;font-size:14.5px}
+.tc-you{font-size:13.5px;font-weight:800;color:var(--tc);text-align:center;padding:10px 0 2px}
+.team-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+.team-row .btn{min-height:58px}
+.segmented button{padding:0 6px}
+
+/* Soal Emas */
+.gold{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#FFD24A,#F2A900);color:#3A2600;border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;margin:-12px 8px 16px 0;box-shadow:0 2px 10px rgba(242,169,0,.35)}
+.gold span{font-weight:600}
+.result.is-gold{box-shadow:inset 0 0 0 3px #F2A900}
+@media (prefers-reduced-motion:no-preference){ .gold{animation:shine 1.6s ease-in-out infinite alternate} }
+@keyframes shine{from{filter:brightness(1)}to{filter:brightness(1.12)}}
+
+/* Sebaran jawaban */
+.opt .otxt{flex:1}
+.cnt{margin-left:auto;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.cnt:empty{display:none}
+.opts.tf .cnt{margin:4px 0 0;display:block}
+.opt.is-correct .cnt{color:var(--ok)}
+.opt.is-wrong .cnt{color:var(--bad)}
+
+/* Klasemen tim */
+.tboard{list-style:none;margin:0 0 12px;padding:0;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);overflow:hidden}
+.tboard li{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-top:1px solid var(--line);border-left:6px solid var(--tc)}
+.tboard li:first-child{border-top:0}
+.tboard li.mine{background:var(--marker-soft)}
+.tboard .rk{font-weight:800;color:var(--muted);text-align:center}
+.tboard .tname{font-weight:800;color:var(--tc);overflow:hidden}
+.tboard .tname small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
+.tboard .mv{font-size:12.5px;font-weight:800;color:var(--ok)}
+.tboard .sc{font-weight:800;font-variant-numeric:tabular-nums;min-width:64px;text-align:right}
+.lv-winner{font-size:16px;color:var(--ink-2);margin-bottom:4px}
+.lv-winner:empty{display:none}
+
+/* Duel */
+.duel-strip{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 12px;margin:-6px 0 16px;font-size:14px}
+.ds-side{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.ds-side b{font-weight:700;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-side span{font-weight:800;font-size:18px}
+.ds-side.b{text-align:right}
+.ds-vs{font-weight:800;color:var(--muted);font-size:12px}
+.duel-strip.lead-a .ds-side.a span,.duel-strip.lead-b .ds-side.b span{background:linear-gradient(180deg,transparent 56%,var(--marker) 56%,var(--marker) 93%,transparent 93%)}
+.duel{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:10px;margin-bottom:8px}
+.dside{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.dside.mine{background:var(--marker-soft);border-color:var(--marker-edge)}
+.dside .av{width:44px;height:44px;font-size:15px}
+.dname{font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dchip{font-size:12.5px;font-weight:800;border-radius:999px;padding:4px 10px;background:var(--canvas);color:var(--muted)}
+.dchip.ok{background:var(--ok-bg);color:var(--ok)}
+.dchip.bad{background:var(--bad-bg);color:var(--bad)}
+.dscore{font-size:26px;font-weight:800;line-height:1.1}
+.dwins{font-size:12.5px;font-weight:600;color:var(--muted)}
+.dvs{align-self:center;font-weight:800;color:var(--muted);font-size:14px}
+.duel-lead{text-align:center;font-weight:700;color:var(--ink-2);margin:6px 0 4px}
+
+/* Hasil akhir tim & duel */
+.team-podium{list-style:none;margin:22px 0 10px;padding:0;display:grid;gap:10px}
+.team-podium li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-left:7px solid var(--tc);border-radius:var(--r-md);padding:14px 16px 14px 10px}
+.team-podium li.first{background:var(--ink);border-color:var(--ink);border-left-color:var(--tc);color:#fff;padding-top:20px;padding-bottom:20px}
+.team-podium li.first .tp-rank{color:var(--marker);font-size:34px}
+.team-podium li.first .tp-members{color:#C9D0DB}
+.team-podium li.first .tp-name{color:#fff}
+.team-podium li.mine:not(.first){background:var(--marker-soft)}
+.tp-rank{font-size:26px;font-weight:800;text-align:center;color:var(--muted)}
+.tp-name{font-weight:800;font-size:18px;color:var(--tc)}
+.tp-title{font-size:13px;font-weight:700;opacity:.85}
+.tp-members{font-size:13px;color:var(--muted);margin-top:2px}
+.tp-score{font-size:22px;font-weight:800}
+.mvp{text-align:center;font-size:15px;color:var(--ink-2);margin-bottom:18px}
+.vs-card{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;margin:22px 0}
+.vs-side{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.vs-side .av{width:56px;height:56px;font-size:18px;margin-bottom:4px}
+.vs-side.win{background:var(--ink);border-color:var(--ink);color:#fff}
+.vs-side.win .vs-score{color:var(--marker)}
+.vs-side.win .vs-wins,.vs-side.win .vs-title{color:#C9D0DB}
+.vs-name{font-weight:800;font-size:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-title{font-size:12.5px;font-weight:700;color:var(--ink-2);line-height:1.25}
+.vs-score{font-size:30px;font-weight:800;line-height:1.1;margin-top:6px}
+.vs-wins{font-size:12.5px;font-weight:600;color:var(--muted)}
+.vs-mid{align-self:center;font-weight:800;color:var(--muted)}
+
+/* Reaksi */
+.reacts{display:flex;justify-content:center;gap:8px;margin:16px 0 4px;flex-wrap:wrap}
+.react{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:22px;line-height:1;display:grid;place-items:center;padding:0;transition:transform .1s}
+.react:active{transform:scale(.88)}
+.react-layer{position:fixed;left:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:15;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
+.rb{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 6px;box-shadow:0 6px 18px rgba(19,26,42,.14);transform:translateX(var(--x,0))}
+.rb-e{font-size:22px;line-height:1}
+.rb-n{font-size:13px;font-weight:700;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){ .rb{animation:floatUp 2.8s ease-out forwards} }
+@keyframes floatUp{0%{opacity:0;transform:translate(var(--x,0),12px) scale(.8)}12%{opacity:1;transform:translate(var(--x,0),0) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(var(--x,0),-60px)}}
+.ds-side span{align-self:flex-start}
+.ds-side.b span{align-self:flex-end}
+.brand-sm{white-space:nowrap}
+.bar .muted.small{text-align:right}

@@ -4,7 +4,9 @@ Duel Business English bareng rekan kerja. Sepuluh level, satu room, satu juara.
 
 Satu orang membuat room, teman bergabung dari HP masing-masing lewat link atau kode 5 karakter, lalu semua menjawab soal yang sama secara serentak. Ada timer, bonus kecepatan, combo, papan rank tiap level, podium, dan gelar unik untuk setiap peringkat.
 
-**15 jenis permainan, 500+ soal** campuran topik sehari-hari dan kantor. Setiap ronde memilih 9 jenis secara acak (dari mudah ke sulit) plus Final Mix, dan soal yang sudah keluar tidak diulang di ronde berikutnya.
+**19 jenis permainan, 1.000+ soal** campuran topik sehari-hari dan kantor. Setiap ronde memilih 9 jenis secara acak (dari mudah ke sulit) plus Final Mix, dan soal yang sudah keluar tidak diulang di ronde berikutnya.
+
+**3 mode:** semua lawan semua, Grup vs Grup (2 sampai 4 tim, skor rata-rata anggota), dan 1 vs 1 (papan VS dan pemenang per level). Ditambah Soal Emas berpoin 2x, sebaran jawaban, pemain tercepat, dan reaksi emoji.
 
 ## Main online
 
@@ -30,6 +32,6 @@ Semua soal, daftar jenis permainan, dan gelar peringkat ada di `questions.js`. E
 | File | Fungsi |
 |---|---|
 | `index.html`, `style.css`, `app.js` | Game |
-| `questions.js` | Bank soal, jenis permainan, dan gelar peringkat |
+| `questions.js` | Bank soal, jenis permainan, tim, dan gelar |
 | `config.js` | Konfigurasi Firebase |
 | `database.rules.json` | Aturan keamanan untuk Firebase Realtime Database |

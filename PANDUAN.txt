@@ -106,8 +106,29 @@ BAGIAN C. CARA MAIN
    Tombol "Salin hasil" menyalin rank untuk ditempel di grup chat.
    Host bisa menekan "Main lagi dengan soal baru".
 
+Mode permainan (dipilih host di lobby):
+  Semua lawan semua  setiap pemain bersaing untuk dirinya sendiri.
+  Grup vs Grup       2 sampai 4 tim. Pemain otomatis dibagi rata, bisa
+                     pindah tim sendiri, dan host bisa menekan "Acak tim".
+                     Skor tim = rata-rata skor anggotanya, jadi tim yang
+                     jumlahnya lebih sedikit tetap punya peluang menang.
+                     Setiap level ada tim pemenang level, dan di akhir ada
+                     gelar tim serta MVP.
+  1 vs 1             tepat 2 pemain. Ada papan VS di setiap soal, pemenang
+                     per level, dan gelar "Undisputed Champion" untuk yang
+                     menang serta "Worthy Rival" untuk penantangnya.
+                     Room 1 vs 1 yang sudah berisi 2 orang menolak pemain ketiga.
+
+Fitur seru di setiap ronde:
+  Soal Emas          beberapa soal acak bernilai poin 2x, dan soal terakhir
+                     Final Mix selalu Soal Emas.
+  Sebaran jawaban    saat pembahasan, terlihat berapa orang memilih tiap opsi.
+  Pemain tercepat    nama pemain yang paling cepat menjawab benar.
+  Reaksi             tombol emoji di lobby, pembahasan, akhir level, dan hasil
+                     akhir. Reaksinya muncul di layar semua pemain.
+
 Isi setiap ronde:
-  10 level. Sembilan jenis permainan dipilih acak dari 15 jenis (urut dari
+  10 level. Sembilan jenis permainan dipilih acak dari 19 jenis (urut dari
   mudah ke sulit), lalu ditutup Final Mix yang mencampur semua jenis.
   Saat host menekan "Main lagi", jenis level diutamakan yang belum dimainkan
   dan soal yang sudah keluar tidak diulang sampai stoknya habis. Riwayat
@@ -141,6 +162,10 @@ BAGIAN D. MENAMBAH ATAU MENGUBAH SOAL DAN GELAR
 
 Buka questions.js. Setiap jenis permainan punya kelompoknya sendiri:
 
+  emojiword  emoji word            e = emoji, a = kata benar, o = 3 kata lain
+  makedo     make or do            s = frasa (___ = kosong), a = make/do
+  prep       preposition pop       s = kalimat (___ = kosong), a = kata depan, o
+  riddle     riddle time           s = teka-teki, a = jawaban, o, exp = penjelasan
   vocab      arti kata             w = kata, a = arti benar, o = 3 arti salah
   emoji      idiom dari emoji      e = emoji, a = idiom benar, o = 3 idiom lain
   odd        odd one out           a = kata yang beda, o = 3 kata sekelompok
@@ -167,6 +192,8 @@ Makin banyak soal per kelompok, makin lama sebelum soal mulai berulang.
 Mengubah gelar: edit daftar EB_TITLES di bagian atas questions.js.
 Urutannya sama dengan peringkat (baris pertama = juara 1).
 EB_TITLE_LAST untuk posisi terakhir, EB_TITLE_REST untuk peringkat 11 ke bawah.
+EB_TEAMS untuk nama dan warna tim, EB_TEAM_TITLES untuk gelar tim,
+EB_DUEL_TITLES untuk gelar mode 1 vs 1.
 
 
 BAGIAN E. SERVER, PRIVASI, DAN KAPASITAS

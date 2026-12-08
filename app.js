@@ -9,6 +9,16 @@
   const TITLES = window.EB_TITLES || [];
   const TITLE_REST = window.EB_TITLE_REST || { t: 'Future Native Speaker', d: '' };
   const TITLE_LAST = window.EB_TITLE_LAST || null;
+  const TEAMS = window.EB_TEAMS || [{ name: 'Tim Merah', color: '#D1373D' }, { name: 'Tim Biru', color: '#2F5BFF' }, { name: 'Tim Hijau', color: '#0C8F63' }, { name: 'Tim Ungu', color: '#7347A0' }];
+  const TEAM_TITLES = window.EB_TEAM_TITLES || [];
+  const DUEL_TITLES = window.EB_DUEL_TITLES || [{ t: 'Undisputed Champion', d: '' }, { t: 'Worthy Rival', d: '' }];
+  const REACTIONS = ['\uD83D\uDC4F', '\uD83D\uDD25', '\uD83D\uDE02', '\uD83D\uDE2E', '\uD83D\uDE2D'];
+  const SMALL_GAME_KEYS = ['lastRanks', 'lastScores', 'wins']; // data game kecil yang ikut snapshot cepat
+  const MODES = {
+    solo: { name: 'Semua lawan semua', desc: 'Setiap pemain bersaing untuk dirinya sendiri.' },
+    team: { name: 'Grup vs Grup', desc: 'Pemain dibagi ke tim. Skor tim adalah rata-rata skor anggotanya, jadi tim kecil tetap bisa menang.' },
+    duel: { name: '1 vs 1', desc: 'Dua pemain saling berhadapan. Poin terbanyak menang, kemenangan per level ikut dihitung.' }
+  };
   const LV_BY_TYPE = {};
   POOL.forEach(L => { LV_BY_TYPE[L.type] = L; });
   LV_BY_TYPE[FINAL.type] = FINAL;
@@ -177,7 +187,7 @@
   }
   const touchedPaths = o => (o.op === 'update' && o.value ? Object.keys(o.value).map(k => joinPath(o.path, k)) : [o.path]);
   // semua isi "game" kecuali lastRanks dikirim lewat paket game (jarang berubah)
-  const touchesGame = o => touchedPaths(o).some(p => p === 'game' || (p.indexOf('game/') === 0 && p.indexOf('game/lastRanks') !== 0));
+  const touchesGame = o => touchedPaths(o).some(p => p === 'game' || (p.indexOf('game/') === 0 && !SMALL_GAME_KEYS.some(k => p.indexOf('game/' + k) === 0)));
   function loadScript(src) {
     return new Promise((res, rej) => {
       const s = document.createElement('script'); s.src = src; s.async = true;
@@ -342,13 +352,13 @@
       const tree = room.mirror;
       if (room.gameDirty) {
         room.gameDirty = false;
-        const g = Object.assign({}, tree.game || {}); delete g.lastRanks;
+        const g = Object.assign({}, tree.game || {}); SMALL_GAME_KEYS.forEach(k => { delete g[k]; });
         const gd = { gv: room.gv, pub: cid, game: tree.game ? g : null };
         room.gameData = gd;
         pub(T(room.code, 'g'), JSON.stringify(gd), { qos: 1, retain: true });
       }
       const lite = Object.assign({}, tree);
-      if (tree.game) { lite.game = tree.game.lastRanks ? { lastRanks: tree.game.lastRanks } : null; if (!lite.game) delete lite.game; }
+      if (tree.game) { const sm = {}; SMALL_GAME_KEYS.forEach(k => { if (tree.game[k] != null) sm[k] = tree.game[k]; }); if (Object.keys(sm).length) lite.game = sm; else delete lite.game; }
       const msg = { v: room.v, term: room.term, gv: room.gv, t: api.now(), pub: cid, acks: room.acks, room: lite };
       const txt = JSON.stringify(msg);
       pub(T(room.code, 's'), txt, { qos: 1, retain: true });
@@ -466,6 +476,28 @@
   const ranked = r => players(r).sort((a, b) => (b.score || 0) - (a.score || 0) || (b.correct || 0) - (a.correct || 0) || (a.joinedAt || 0) - (b.joinedAt || 0));
   const me = () => (S.room && S.room.players && S.room.players[S.pid]) || {};
   const isHost = () => !!(S.room && S.room.meta && S.room.meta.hostId === S.pid);
+  const modeOf = r => (r && r.meta && r.meta.mode) || 'solo';
+  const teamCount = r => Math.min(TEAMS.length, Math.max(2, (r && r.meta && r.meta.teams) || 2));
+  const teamOf = (r, p) => { const n = teamCount(r); const t = p && typeof p.team === 'number' ? p.team : 0; return t >= 0 && t < n ? t : 0; };
+  function teamStats(r) {
+    const n = teamCount(r);
+    const teams = Array.from({ length: n }, (_, i) => ({ i, name: TEAMS[i].name, color: TEAMS[i].color, members: [], total: 0, correct: 0, avg: 0 }));
+    players(r).forEach(p => { const t = teams[teamOf(r, p)]; t.members.push(p); t.total += p.score || 0; t.correct += p.correct || 0; });
+    teams.forEach(t => { t.avg = t.members.length ? Math.round(t.total / t.members.length) : 0; t.members.sort((a, b) => (b.score || 0) - (a.score || 0)); });
+    return teams.sort((a, b) => (b.members.length ? 1 : 0) - (a.members.length ? 1 : 0) || b.avg - a.avg || b.correct - a.correct || a.i - b.i);
+  }
+  function smallestTeam(r, excludeId) {
+    const c = Array(teamCount(r)).fill(0);
+    players(r).forEach(p => { if (p.id !== excludeId && p.online !== false) c[teamOf(r, p)]++; });
+    return c.indexOf(Math.min.apply(null, c));
+  }
+  // dua pemain duel: yang online dulu, lalu urutan masuk; saya selalu di kiri
+  function duelists(r) {
+    const list = players(r).sort((a, b) => ((a.online === false) - (b.online === false)) || (a.joinedAt || 0) - (b.joinedAt || 0)).slice(0, 2);
+    const i = list.findIndex(p => p.id === S.pid);
+    return i > 0 ? [list[1], list[0]] : list;
+  }
+  const secs = ms => (Math.round(ms / 100) / 10).toFixed(1).replace('.', ',');
   const newPlayer = (name, now) => ({ name, joinedAt: now, online: true, score: 0, streak: 0, best: 0, correct: 0, ans: 0, tsum: 0, lastQ: -1, lastRes: '', lastPts: 0, lastPick: '' });
   const RESET_FIELDS = { score: 0, streak: 0, best: 0, correct: 0, ans: 0, tsum: 0, lastQ: -1, lastRes: '', lastPts: 0, lastPick: '' };
 
@@ -488,6 +520,10 @@
       }
       case 'spelling': return Object.assign({}, base, { ans: it.w, alt: it.alt || [], hint: it.h || '', ex: it.ex || '' });
       case 'odd': return mc({ exp: it.exp || '' }, it.a, it.o);
+      case 'emojiword': return mc({ emoji: it.e }, it.a, it.o);
+      case 'makedo': return Object.assign({}, base, { text: it.s, opts: ['make', 'do'], ans: it.a === 'make' ? 0 : 1, exp: it.exp || '' });
+      case 'prep': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
+      case 'riddle': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
       case 'translate': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
       case 'response': return mc({ text: it.s, exp: it.exp || '' }, it.a, it.o);
       case 'define': return mc({ text: it.d, exp: it.exp || '' }, it.a, it.o);
@@ -554,6 +590,10 @@
       picked[t].add(c.j); newKeys.push(c.k); questions.push(normalize(t, BANK[t][c.j], lvF));
     }
     levels.push({ lv: lvF, type: FINAL.type, name: FINAL.name, desc: FINAL.desc, start: startF, count: questions.length - startF });
+    // Soal Emas (poin 2x): acak di level 3 ke atas, dan soal terakhir Final Mix selalu emas
+    levels.forEach((L, i) => { if (i >= 2 && i < levels.length - 1 && L.count && Math.random() < 0.4) questions[L.start + rand(L.count)].gold = true; });
+    if (questions.length) questions[questions.length - 1].gold = true;
+    if (questions.filter(q => q.gold).length < 2 && levels.length > 3) { const L = levels[2 + rand(levels.length - 3)]; if (L.count) questions[L.start + rand(L.count)].gold = true; }
     const used = [].concat(prev.used || [], newKeys).slice(-SEEN_CAP);
     store.set(SEEN_KEY, [].concat(loadSeen(), newKeys).slice(-SEEN_CAP));
     return { questions, levels, used, lastTypes: order.map(g => g.type) };
@@ -606,6 +646,7 @@
 
   async function boot() {
     document.addEventListener('keydown', e => { if (S.keyHandler) S.keyHandler(e); });
+    document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.react'); if (b) sendReact(b.dataset.e); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.code) requestWake(); });
     S.netReady = initNet().then(updateNetStatus, logErr);
     renderHome();
@@ -626,7 +667,7 @@
       <div class="home">
         <section class="hero">
           <h1 class="title">English<br>Battle</h1>
-          <p class="lead">Duel bahasa Inggris bareng teman dan rekan kerja. Sepuluh level, satu room, satu juara.</p>
+          <p class="lead">Duel bahasa Inggris bareng teman dan rekan kerja. Main semua lawan semua, grup vs grup, atau 1 vs 1.</p>
         </section>
         <section class="entry">
           <div id="resume"></div>
@@ -718,7 +759,7 @@
     const pid = uid(), now = S.net.now();
     try {
       await S.net.set(`rooms/${code}`, {
-        meta: { hostId: pid, createdAt: now, perLevel: 5, gen: 0 },
+        meta: { hostId: pid, createdAt: now, perLevel: 5, gen: 0, mode: 'solo', teams: 2 },
         players: { [pid]: newPlayer(name, now) },
         state: { phase: 'lobby', seq: 0 }
       });
@@ -747,8 +788,11 @@
     }
     if (!pid) {
       if (list.length >= MAX_PLAYERS) throw new Error('Room sudah penuh.');
+      if (modeOf(room) === 'duel' && list.filter(([, p]) => p.online !== false).length >= 2) throw new Error('Room ini sedang mode 1 vs 1 dan sudah berisi 2 pemain.');
       pid = uid();
-      try { await S.net.set(`rooms/${code}/players/${pid}`, newPlayer(name, S.net.now())); } catch (e) { throw friendlyError(e); }
+      const np = newPlayer(name, S.net.now());
+      if (modeOf(room) === 'team') np.team = smallestTeam(room);
+      try { await S.net.set(`rooms/${code}/players/${pid}`, np); } catch (e) { throw friendlyError(e); }
     }
     enterRoom(code, pid, (room.players && room.players[pid] && room.players[pid].name) || name);
   }
@@ -761,7 +805,7 @@
 
   function enterRoom(code, pid, name) {
     stopRoom();
-    S.code = code; S.pid = pid; S.name = name; S.answered = {}; S.screen = ''; S.gen = -1;
+    S.code = code; S.pid = pid; S.name = name; S.answered = {}; S.screen = ''; S.gen = -1; S.reactSeen = null;
     sess.set({ code, pid, name });
     try { history.replaceState(null, '', location.pathname + keepQuery({ room: code })); } catch (e) { /* abaikan */ }
     app.classList.remove('wide');
@@ -838,6 +882,7 @@
     const p = room.players && room.players[S.pid];
     if (!p || !p.name) { kicked('Kamu sudah keluar dari room.'); return; }
     if (S.gen !== (room.meta.gen || 0)) { S.gen = room.meta.gen || 0; S.answered = {}; }
+    showReactions(room);
     const st = room.state || { phase: 'lobby' };
     if (S.busySeq >= 0 && (st.seq || 0) >= S.busySeq) S.busySeq = -1;
     const key = screenKey(room);
@@ -865,12 +910,40 @@
       case 'question': {
         const c = $('#ansCount'); if (c) c.textContent = answeredText(r, st.idx);
         const sc = $('#myScore'); if (sc) sc.textContent = fmt(me().score);
+        const ds = $('#duelStrip'); if (ds) ds.innerHTML = duelStripHTML(r);
         break;
       }
       case 'reveal': fillReveal(st, r); break;
-      case 'levelEnd': { const b = $('#board'); if (b) b.innerHTML = boardHTML(r, { prev: st.prev }); break; }
+      case 'levelEnd': fillLevelEnd(st, r); break;
+      case 'intro': { const ds = $('#duelStrip'); if (ds) ds.innerHTML = duelStripHTML(r); break; }
       case 'final': fillFinal(r); break;
     }
+  }
+
+  /* ================= Reaksi emoji ================= */
+  const reactBarHTML = () => `<div class="reacts" role="group" aria-label="Kirim reaksi">${REACTIONS.map(e => `<button class="react" data-e="${e}" aria-label="Kirim reaksi ${e}">${e}</button>`).join('')}</div>`;
+  let lastReactAt = 0;
+  function sendReact(e) {
+    if (!S.code || Date.now() - lastReactAt < 700) return;
+    lastReactAt = Date.now();
+    S.net.update(`rooms/${S.code}/players/${S.pid}`, { react: { e, t: S.net.now() } }).catch(logErr);
+  }
+  function showReactions(room) {
+    const first = !S.reactSeen; if (first) S.reactSeen = {};
+    players(room).forEach(p => {
+      const r = p.react; if (!r || !r.t) return;
+      if ((S.reactSeen[p.id] || 0) >= r.t) return;
+      S.reactSeen[p.id] = r.t;
+      if (!first && S.net.now() - r.t < 6000 && REACTIONS.indexOf(r.e) >= 0) bubble(p.id === S.pid ? 'Kamu' : p.name, r.e);
+    });
+  }
+  function bubble(name, e) {
+    const layer = document.getElementById('reactLayer'); if (!layer) return;
+    while (layer.children.length > 5) layer.firstChild.remove();
+    const d = document.createElement('div'); d.className = 'rb';
+    d.innerHTML = `<span class="rb-e">${esc(e)}</span><span class="rb-n">${esc(name)}</span>`;
+    d.style.setProperty('--x', (Math.random() * 40 - 20).toFixed(0) + 'px');
+    layer.appendChild(d); setTimeout(() => d.remove(), 2800);
   }
 
   /* ================= Host: penggerak alur game ================= */
@@ -920,9 +993,20 @@
   }
 
   function goLevelEnd(level) {
-    const r = S.room, t = S.net.now();
+    const r = S.room, t = S.net.now(); const g = r.game || {}; const mode = modeOf(r);
     const ranks = {}; ranked(r).forEach((p, i) => { ranks[p.id] = i + 1; });
-    go({ phase: 'levelEnd', level, at: t, until: t + Math.round(LEVEL_END_MS * SPEED), prev: (r.game && r.game.lastRanks) || null }, { 'game/lastRanks': ranks });
+    const scores = {}, gained = {};
+    players(r).forEach(p => { scores[p.id] = p.score || 0; gained[p.id] = (p.score || 0) - ((g.lastScores || {})[p.id] || 0); });
+    const wins = Object.assign({}, g.wins || {}); let lw = '';
+    if (mode === 'duel') {
+      const d = duelists(r);
+      if (d.length === 2 && gained[d[0].id] !== gained[d[1].id]) { lw = gained[d[0].id] > gained[d[1].id] ? d[0].id : d[1].id; wins[lw] = (wins[lw] || 0) + 1; }
+    } else if (mode === 'team') {
+      const tg = teamStats(r).filter(x => x.members.length).map(x => ({ i: x.i, v: x.members.reduce((a, p) => a + (gained[p.id] || 0), 0) / x.members.length })).sort((a, b) => b.v - a.v);
+      if (tg.length > 1 && tg[0].v > tg[1].v) { lw = 't' + tg[0].i; wins[lw] = (wins[lw] || 0) + 1; }
+    }
+    go({ phase: 'levelEnd', level, at: t, until: t + Math.round(LEVEL_END_MS * SPEED), prev: g.lastRanks || null, gained, lw },
+      { 'game/lastRanks': ranks, 'game/lastScores': scores, 'game/wins': wins });
   }
   function advanceFromLevelEnd(level) {
     const G = S.room.game;
@@ -944,8 +1028,16 @@
 
   const resetFor = (upd, id) => Object.keys(RESET_FIELDS).forEach(k => { upd[`players/${id}/${k}`] = RESET_FIELDS[k]; });
 
+  function startProblem(r) {
+    const on = players(r).filter(p => p.online !== false); const mode = modeOf(r);
+    if (mode === 'duel' && on.length !== 2) return `Mode 1 vs 1 butuh tepat 2 pemain online (sekarang ${on.length}).`;
+    if (mode === 'team' && teamStats(r).filter(t => t.members.some(p => p.online !== false)).length < 2) return 'Minimal 2 tim harus berisi pemain. Minta teman pindah tim, atau tekan Acak tim.';
+    return '';
+  }
+
   function startGame() {
     const r = S.room; const per = (r.meta && r.meta.perLevel) || 5;
+    if (startProblem(r)) { toast(startProblem(r)); return; }
     const G = buildGame(per, r.game || {});
     const upd = { game: { questions: G.questions, levels: G.levels, used: G.used, lastTypes: G.lastTypes } };
     players(r).forEach(p => resetFor(upd, p.id));
@@ -964,9 +1056,30 @@
     go({ phase: 'lobby' }, upd);
   }
 
+  /* ================= Aksi lobby: mode & tim ================= */
+  function balanceUpd(list, n, upd) { list.forEach((p, k) => { upd[`players/${p.id}/team`] = k % n; }); return upd; }
+  function setMode(m) {
+    const r = S.room; const upd = { 'meta/mode': m };
+    if (m === 'team') balanceUpd(players(r).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0)), teamCount(r), upd);
+    S.net.update(`rooms/${S.code}`, upd).catch(logErr);
+  }
+  function setTeamCount(n) {
+    const r = S.room; const upd = { 'meta/teams': n };
+    const c = Array(n).fill(0); const over = [];
+    players(r).forEach(p => { const t = typeof p.team === 'number' ? p.team : 0; if (t < n) c[t]++; else over.push(p); });
+    over.forEach(p => { const t = c.indexOf(Math.min.apply(null, c)); c[t]++; upd[`players/${p.id}/team`] = t; });
+    S.net.update(`rooms/${S.code}`, upd).catch(logErr);
+  }
+  function shuffleTeams() {
+    const r = S.room; const on = shuffle(players(r).filter(p => p.online !== false));
+    S.net.update(`rooms/${S.code}`, balanceUpd(on, teamCount(r), {})).then(() => toast('Tim sudah diacak.')).catch(logErr);
+  }
+  const joinTeam = i => S.net.update(`rooms/${S.code}/players/${S.pid}`, { team: i }).catch(logErr);
+
   /* ================= Gelar & penghargaan ================= */
   // Peringkat terakhir dapat gelar khusus bila pemain minimal 4 orang
-  function titleFor(i, n) {
+  function titleFor(i, n, r) {
+    if (modeOf(r || S.room) === 'duel') return DUEL_TITLES[Math.min(i, DUEL_TITLES.length - 1)] || TITLE_REST;
     if (TITLE_LAST && n >= 4 && i === n - 1) return TITLE_LAST;
     return TITLES[i] || TITLE_REST;
   }
@@ -986,7 +1099,7 @@
     const m = me();
     return `<header class="top">
       <div class="segs" role="img" aria-label="Level ${level} dari ${total}">${segs}</div>
-      <div class="me"><span class="me-name">${esc(m.name)}</span><span class="me-score" id="myScore">${fmt(m.score)}</span></div>
+      <div class="me"><span class="me-name">${modeOf(S.room) === 'team' ? `<i class="tdot" style="background:${TEAMS[teamOf(S.room, m)].color}"></i>${esc(TEAMS[teamOf(S.room, m)].name)}, ` : ''}${esc(m.name)}</span><span class="me-score" id="myScore">${fmt(m.score)}</span></div>
     </header>`;
   }
 
@@ -1008,10 +1121,45 @@
         mv = d > 0 ? `<span class="mv up" title="Naik ${d}">▲${d}</span>` : d < 0 ? `<span class="mv down" title="Turun ${-d}">▼${-d}</span>` : '<span class="mv"></span>';
       } else mv = '<span class="mv"></span>';
       const tag = p.id === (r.meta && r.meta.hostId) ? '<small>host</small>' : (p.online === false ? '<small>offline</small>' : '');
-      const ttl = opt.titles ? `<span class="ttl">${esc(titleFor(i, list.length).t)}</span>` : '';
+      const ttl = opt.titles ? `<span class="ttl">${esc(titleFor(i, list.length, r).t)}</span>` : '';
       return `<li class="${p.id === S.pid ? 'mine' : ''} ${p.online === false ? 'off' : ''}">
-        <span class="rk">${rank}</span>${avatar(p.name)}<span class="nm">${esc(p.name)}${tag}${ttl}</span>${mv}<span class="sc">${fmt(p.score)}</span></li>`;
+        <span class="rk">${rank}</span>${avatar(p.name)}<span class="nm">${modeOf(r) === 'team' ? `<i class="tdot" style="background:${TEAMS[teamOf(r, p)].color}" title="${esc(TEAMS[teamOf(r, p)].name)}"></i>` : ''}${esc(p.name)}${tag}${ttl}</span>${mv}<span class="sc">${fmt(p.score)}</span></li>`;
     }).join('');
+  }
+
+  function teamBoardHTML(r, opt) {
+    opt = opt || {};
+    const mine = teamOf(r, me());
+    return `<ol class="tboard">${teamStats(r).filter(t => t.members.length).map((t, k) => {
+      const g = opt.gained ? Math.round(t.members.reduce((a, p) => a + (opt.gained[p.id] || 0), 0) / t.members.length) : null;
+      return `<li class="${t.i === mine ? 'mine' : ''}" style="--tc:${t.color}"><span class="rk">${k + 1}</span>
+        <span class="tname">${esc(t.name)}<small>${t.members.length} pemain${opt.titles && TEAM_TITLES[k] ? ', ' + esc(TEAM_TITLES[k].t) : ''}</small></span>
+        ${g != null ? `<span class="mv up">+${fmt(g)}</span>` : '<span class="mv"></span>'}<span class="sc">${fmt(t.avg)}</span></li>`;
+    }).join('')}</ol>`;
+  }
+  function duelStripHTML(r) {
+    const d = duelists(r); if (d.length < 2) return '';
+    const [a, b] = d; const lead = (a.score || 0) - (b.score || 0);
+    const side = (p, cls) => `<span class="ds-side ${cls} ${p.id === S.pid ? 'mine' : ''}"><b>${p.id === S.pid ? 'Kamu' : esc(p.name)}</b><span class="tnum">${fmt(p.score)}</span></span>`;
+    return `<div class="duel-strip ${lead > 0 ? 'lead-a' : lead < 0 ? 'lead-b' : ''}">${side(a, 'a')}<span class="ds-vs">vs</span>${side(b, 'b')}</div>`;
+  }
+  // Panel duel: hasil soal (idx) atau hasil level (level)
+  function duelPanelHTML(r, opt) {
+    const d = duelists(r); if (d.length < 2) return '';
+    const wins = (r.game && r.game.wins) || {};
+    const card = p => {
+      let chip = '';
+      if (opt.idx != null) {
+        const res = p.lastQ === opt.idx ? p.lastRes : 'timeout';
+        chip = res === 'ok' ? `<span class="dchip ok">Benar +${fmt(p.lastPts)}</span>` : res === 'wrong' ? '<span class="dchip bad">Salah</span>' : '<span class="dchip">Waktu habis</span>';
+      } else if (opt.gained) chip = `<span class="dchip ok">+${fmt(opt.gained[p.id] || 0)} di level ini</span>`;
+      return `<div class="dside ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}<p class="dname">${p.id === S.pid ? 'Kamu' : esc(p.name)}</p>${chip}
+        <p class="dscore tnum">${fmt(p.score)}</p><p class="dwins">Menang ${wins[p.id] || 0} level</p></div>`;
+    };
+    const diff = Math.abs((d[0].score || 0) - (d[1].score || 0));
+    const leader = (d[0].score || 0) === (d[1].score || 0) ? null : ((d[0].score || 0) > (d[1].score || 0) ? d[0] : d[1]);
+    return `<div class="duel">${card(d[0])}<span class="dvs">VS</span>${card(d[1])}</div>
+      <p class="duel-lead">${leader ? `${leader.id === S.pid ? 'Kamu' : esc(leader.name)} unggul ${fmt(diff)} poin` : 'Skor masih imbang'}</p>`;
   }
 
   function answeredText(r, idx) {
@@ -1035,14 +1183,16 @@
           <p class="muted small">Teman cukup membuka link, atau memasukkan kode ini di halaman awal.</p>
           ${S.net.mode === 'demo' ? '<p class="err">Mode Demo aktif: teman di HP lain belum bisa masuk. Muat ulang halaman saat internet stabil.</p>' : ''}
         </section>
+        <p class="mode-now" id="modeNow"></p>
         <h2 class="sec-title">Pemain <span class="count" id="pcount"></span></h2>
-        <ul class="plist" id="plist"></ul>
+        <div id="roster"></div>
+        ${reactBarHTML()}
         <section id="hostArea"></section>
       </div>`;
     $('#leave').onclick = leaveRoom;
     const link = location.origin + location.pathname + '?room=' + S.code;
     $('#share').onclick = async () => {
-      const text = `Ayo battle Business English! Gabung room ${S.code} di English Battle:`;
+      const text = `Ayo battle bahasa Inggris! Gabung room ${S.code} di English Battle:`;
       if (navigator.share) { try { await navigator.share({ title: 'English Battle', text, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
       copy(link, 'Link room disalin. Tempel di grup chat.');
     };
@@ -1052,29 +1202,60 @@
 
   function fillLobby(r) {
     const list = players(r).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
-    const pl = $('#plist'); if (!pl) return;
-    pl.innerHTML = list.map(p => `<li class="${p.id === S.pid ? 'mine' : ''} ${p.online === false ? 'off' : ''}">${avatar(p.name)}<span class="pn">${esc(p.name)}</span>${p.id === r.meta.hostId ? '<span class="tag">host</span>' : ''}${p.id === S.pid ? '<span class="tag">kamu</span>' : ''}</li>`).join('');
+    const roster = $('#roster'); if (!roster) return;
+    const mode = modeOf(r); const per = (r.meta && r.meta.perLevel) || 5;
+    const chip = p => `<li class="${p.id === S.pid ? 'mine' : ''} ${p.online === false ? 'off' : ''}">${avatar(p.name)}<span class="pn">${esc(p.name)}</span>${p.id === r.meta.hostId ? '<span class="tag">host</span>' : ''}${p.id === S.pid ? '<span class="tag">kamu</span>' : ''}</li>`;
     $('#pcount').textContent = list.filter(p => p.online !== false).length;
-    const per = (r.meta && r.meta.perLevel) || 5;
+    $('#modeNow').innerHTML = `<b>Mode: ${esc(MODES[mode].name)}</b><span>${esc(MODES[mode].desc)}</span>`;
+    if (mode === 'team') {
+      const n = teamCount(r); const myT = teamOf(r, me());
+      roster.innerHTML = `<div class="teams">${Array.from({ length: n }, (_, i) => {
+        const mem = list.filter(p => teamOf(r, p) === i);
+        return `<div class="team-card ${i === myT ? 'mine' : ''}" style="--tc:${TEAMS[i].color}">
+          <div class="tc-head"><span class="tc-name">${esc(TEAMS[i].name)}</span><span class="tc-count">${mem.length} pemain</span></div>
+          <ul class="plist tc-members">${mem.map(chip).join('') || '<li class="tc-empty">Belum ada anggota</li>'}</ul>
+          ${i === myT ? '<p class="tc-you">Timmu</p>' : `<button class="btn tc-join" data-team="${i}">Pindah ke sini</button>`}
+        </div>`;
+      }).join('')}</div>`;
+      $$('[data-team]', roster).forEach(b => { b.onclick = () => joinTeam(+b.dataset.team); });
+    } else {
+      roster.innerHTML = `<ul class="plist">${list.map(chip).join('')}</ul>`;
+    }
     const area = $('#hostArea');
     if (isHost()) {
-      const n = list.filter(p => p.online !== false).length;
+      const problem = startProblem(r); const n = list.filter(p => p.online !== false).length;
       area.innerHTML = `
         <div class="host-panel">
           <div>
-            <p class="seg-label" id="perLbl">Jumlah soal per level</p>
-            <div class="segmented" role="group" aria-labelledby="perLbl">
-              ${[3, 5, 7].map(v => `<button data-per="${v}" aria-pressed="${v === per}">${v} soal<small>±${estimateMinutes(v)} menit</small></button>`).join('')}
+            <p class="seg-label" id="modeLbl">Mode permainan</p>
+            <div class="segmented" role="group" aria-labelledby="modeLbl">
+              ${Object.keys(MODES).map(k => `<button data-mode="${k}" aria-pressed="${k === mode}">${esc(MODES[k].name)}</button>`).join('')}
             </div>
           </div>
-          <button class="btn primary block" id="start">Mulai battle</button>
-          <p class="muted small">${n < 2 ? 'Bagikan link agar teman bisa masuk. Kamu juga bisa mulai sendiri untuk mencoba.' : `${n} pemain siap. Total ${per * LEVEL_COUNT} soal, jenis level diacak setiap ronde.`}</p>
+          ${mode === 'team' ? `<div>
+            <p class="seg-label" id="teamLbl">Jumlah tim</p>
+            <div class="team-row">
+              <div class="segmented" role="group" aria-labelledby="teamLbl">${[2, 3, 4].map(v => `<button data-teams="${v}" aria-pressed="${v === teamCount(r)}">${v} tim</button>`).join('')}</div>
+              <button class="btn" id="shuffle">Acak tim</button>
+            </div>
+          </div>` : ''}
+          <div>
+            <p class="seg-label" id="perLbl">Jumlah soal per level</p>
+            <div class="segmented" role="group" aria-labelledby="perLbl">
+              ${[3, 5, 7].map(v => `<button data-per="${v}" aria-pressed="${v === per}">${v} soal<small>\u00b1${estimateMinutes(v)} menit</small></button>`).join('')}
+            </div>
+          </div>
+          <button class="btn primary block" id="start" ${problem ? 'disabled' : ''}>Mulai battle</button>
+          <p class="${problem ? 'err' : 'muted small'}">${problem ? esc(problem) : (n < 2 ? 'Bagikan link agar teman bisa masuk. Kamu juga bisa mulai sendiri untuk mencoba.' : `${n} pemain siap. Total ${per * LEVEL_COUNT} soal, jenis level diacak setiap ronde.`)}</p>
         </div>`;
+      $$('[data-mode]', area).forEach(b => { b.onclick = () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }; });
+      $$('[data-teams]', area).forEach(b => { b.onclick = () => setTeamCount(+b.dataset.teams); });
+      const sh = $('#shuffle'); if (sh) sh.onclick = shuffleTeams;
       $$('[data-per]', area).forEach(b => { b.onclick = () => S.net.update(`rooms/${S.code}/meta`, { perLevel: +b.dataset.per }).catch(logErr); });
       $('#start').onclick = () => { $('#start').disabled = true; startGame(); };
     } else {
       const host = r.players[r.meta.hostId];
-      area.innerHTML = `<div class="wait-note"><span class="dots">Menunggu ${esc(host ? host.name : 'host')} memulai battle</span><span>${per} soal per level, sekitar ${estimateMinutes(per)} menit.</span></div>`;
+      area.innerHTML = `<div class="wait-note"><span class="dots">Menunggu ${esc(host ? host.name : 'host')} memulai battle</span><span>${esc(MODES[mode].name)}, ${per} soal per level, sekitar ${estimateMinutes(per)} menit.</span></div>`;
     }
   }
 
@@ -1128,6 +1309,10 @@
       }
       case 'builder': return `<p class="ask">Susun kata menjadi kalimat yang benar</p><p class="hint"><b>Artinya:</b> ${esc(q.hint)}</p>`;
       case 'odd': return `<p class="ask">Tiga kata punya kesamaan. Mana yang <b>tidak satu kelompok</b>?</p>`;
+      case 'emojiword': return `<p class="ask">Kata apa yang digambarkan emoji ini?</p><p class="emoji" role="img" aria-label="Emoji">${esc(q.emoji)}</p>`;
+      case 'makedo': return `<p class="ask">Pilih yang tepat: <b>make</b> atau <b>do</b>?</p><h2 class="word">${blankify(q.text)}</h2>`;
+      case 'prep': return `<p class="ask">Pilih kata depan yang tepat</p><p class="sentence">${blankify(q.text)}</p>`;
+      case 'riddle': return `<p class="ask">Teka-teki! Apa jawabannya?</p><p class="sentence">${esc(q.text)}</p>`;
       case 'translate': return `<p class="ask">Pilih terjemahan bahasa Inggris yang benar</p><p class="sentence">\u201c${esc(q.text)}\u201d</p>`;
       case 'response': return `<p class="ask">Pilih balasan yang paling tepat</p><p class="sentence">\u201c${esc(q.text)}\u201d</p>`;
       case 'define': return `<p class="ask">Kata apa yang sesuai definisi ini?</p><p class="sentence">${esc(q.text)}</p>`;
@@ -1146,6 +1331,7 @@
     const keys = 'ABCD';
     switch (q.t) {
       case 'tf':
+      case 'makedo':
         return `<div class="opts tf">${q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
       case 'scramble':
       case 'builder':
@@ -1167,9 +1353,11 @@
     const streak = m.streak || 0;
     app.innerHTML = `
       ${topbar(st.level)}
+      ${modeOf(r) === 'duel' ? `<div id="duelStrip">${duelStripHTML(r)}</div>` : ''}
       <div class="qmeta"><span>Level ${st.level}: ${esc(L.name)}</span><span class="tnum">Soal ${n} dari ${L.count}</span></div>
       ${L.type === 'mix' ? `<p class="qtype">Jenis soal: ${esc(LV_BY_TYPE[q.t].name)}</p>` : ''}
       <div class="timer"><div class="timer-track"><div class="timer-bar" id="tbar"></div></div><span class="timer-num" id="tnum" aria-label="Sisa waktu"></span></div>
+      ${q.gold ? '<p class="gold">Soal Emas <span>poin dikali 2</span></p>' : ''}
       ${streak >= 2 && !answered ? `<p class="combo">Combo x${streak} <span>bonus +${Math.min(streak, 5) * 100} jika benar</span></p>` : ''}
       <section class="qbody">${promptHTML(q)}</section>
       <section id="answer">${answered ? waitingHTML(r, st.idx) : answerHTML(q)}</section>`;
@@ -1211,6 +1399,7 @@
         const k = e.key.toLowerCase();
         let i = '1234'.indexOf(k); if (i < 0) i = 'abcd'.indexOf(k);
         if (q.t === 'tf') { if (k === 'b' || k === 't') i = 0; else if (k === 's' || k === 'f') i = 1; }
+        if (q.t === 'makedo') { if (k === 'm') i = 0; else if (k === 'd') i = 1; }
         if (i >= 0 && i < btns.length) { e.preventDefault(); choose(i); }
       };
       return;
@@ -1281,13 +1470,13 @@
     const streak = isCorrect ? (m.streak || 0) + 1 : 0;
     const base = isCorrect ? Math.round(500 + 500 * Math.max(0, 1 - el / T)) : 0;
     const bonus = isCorrect ? Math.min(streak - 1, 5) * 100 : 0;
-    const pts = base + bonus;
+    const pts = (base + bonus) * (q.gold ? 2 : 1);
     S.answered[idx] = { ok: isCorrect, pick, pts, bonus, streak };
     S.keyHandler = null;
     S.net.update(`rooms/${S.code}/players/${S.pid}`, {
       score: (m.score || 0) + pts, streak, best: Math.max(m.best || 0, streak), correct: (m.correct || 0) + (isCorrect ? 1 : 0),
       ans: (m.ans || 0) + 1, tsum: Math.round(((m.tsum || 0) + (isCorrect ? el / 1000 : 0)) * 10) / 10,
-      lastQ: idx, lastRes: isCorrect ? 'ok' : 'wrong', lastPts: pts, lastPick: String(pick)
+      lastQ: idx, lastRes: isCorrect ? 'ok' : 'wrong', lastPts: pts, lastPick: String(pick), lastMs: Math.round(el)
     }).catch(e => { logErr(e); toast('Jawaban gagal terkirim. Cek koneksi.'); });
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* abaikan */ }
     const box = $('#answer');
@@ -1322,23 +1511,24 @@
   }
 
   function renderReveal(st, r) {
-    const q = r.game.questions[st.idx]; const m = me();
+    const q = r.game.questions[st.idx]; const m = me(); const mode = modeOf(r);
     if ((m.lastQ == null ? -1 : m.lastQ) < st.idx && !S.answered[st.idx]) {
       S.net.update(`rooms/${S.code}/players/${S.pid}`, { streak: 0, lastQ: st.idx, lastRes: 'timeout', lastPts: 0, lastPick: '' }).catch(logErr);
     }
     const R = myResult(st, r);
     const titles = { ok: 'Benar', wrong: 'Belum tepat', timeout: 'Waktu habis' };
     const isLastOfLevel = (() => { const L = r.game.levels[st.level - 1]; return st.idx >= L.start + L.count - 1; })();
+    const two = q.t === 'tf' || q.t === 'makedo';
     let body = '';
     if (q.opts) {
       const pickIdx = R.pick === '' || R.pick == null ? -1 : +R.pick;
       const keys = 'ABCD';
       body = `${revealPrompt(q)}
-        <div class="opts ${q.t === 'tf' ? 'tf' : ''}">${q.opts.map((o, i) => {
+        <div class="opts ${two ? 'tf' : ''}">${q.opts.map((o, i) => {
           const cls = i === q.ans ? 'is-correct' : (i === pickIdx ? 'is-wrong' : 'dim');
-          return q.t === 'tf'
-            ? `<button class="opt ${cls}" disabled>${esc(o)}</button>`
-            : `<button class="opt ${cls}" disabled><span class="key">${keys[i]}</span><span>${esc(o)}</span></button>`;
+          return two
+            ? `<button class="opt ${cls}" data-i="${i}" disabled>${esc(o)}<span class="cnt" data-c="${i}"></span></button>`
+            : `<button class="opt ${cls}" data-i="${i}" disabled><span class="key">${keys[i]}</span><span class="otxt">${esc(o)}</span><span class="cnt" data-c="${i}"></span></button>`;
         }).join('')}</div>`;
     } else {
       const correct = q.t === 'builder' ? q.full : q.ans;
@@ -1348,16 +1538,21 @@
           <p><span class="lbl">Jawaban yang benar</span><span class="val ok">${esc(correct)}</span></p>
         </div>`;
     }
+    const sub = R.res === 'ok'
+      ? (q.gold ? 'Soal Emas, poinmu dikali 2' : (R.bonus ? `Termasuk bonus combo +${fmt(R.bonus)}` : 'Makin cepat, makin besar poinnya'))
+      : (q.gold ? 'Soal Emas lolos. Combo kembali ke nol' : 'Combo kembali ke nol');
     app.innerHTML = `
       ${topbar(st.level)}
-      <div class="result ${R.res}">
-        <div><p class="r-title">${titles[R.res]}</p><p class="r-sub">${R.res === 'ok' ? (R.bonus ? `Termasuk bonus combo +${fmt(R.bonus)}` : 'Makin cepat, makin besar poinnya') : 'Combo kembali ke nol'}</p></div>
+      ${mode === 'duel' ? `<div id="duelStrip">${duelStripHTML(r)}</div>` : ''}
+      <div class="result ${R.res} ${q.gold ? 'is-gold' : ''}">
+        <div><p class="r-title">${titles[R.res]}</p><p class="r-sub">${sub}</p></div>
         <p class="r-pts">+${fmt(R.pts)}</p>
       </div>
       ${body}
       ${q.exp ? `<p class="exp">${esc(q.exp)}</p>` : ''}
       <p class="stat" id="rvStat"></p>
-      <ol class="board" id="board"></ol>
+      <div id="rvPanel"></div>
+      ${reactBarHTML()}
       <p class="next-note">${isLastOfLevel ? 'Hasil level' : 'Soal berikutnya'} dalam <b class="js-count"></b> detik</p>`;
     fillReveal(st, r);
   }
@@ -1374,6 +1569,10 @@
       case 'spelling': return `<p class="rv-prompt">Ejaan kata yang berarti “${esc(q.hint)}”</p>`;
       case 'builder': return `<p class="rv-prompt">${esc(q.hint)}</p>`;
       case 'odd': return `<p class="rv-prompt">Kata yang tidak satu kelompok</p>`;
+      case 'emojiword': return `<p class="rv-prompt">Kata dari <b>${esc(q.emoji)}</b></p>`;
+      case 'makedo': return `<p class="rv-prompt"><b>${esc(q.text.replace(/_{3,}/, q.opts[q.ans]))}</b></p>`;
+      case 'prep': return `<p class="rv-prompt">${esc(q.text.replace(/_{3,}/, q.opts[q.ans]))}</p>`;
+      case 'riddle': return `<p class="rv-prompt">${esc(q.text)}</p>`;
       case 'translate': return `<p class="rv-prompt">Terjemahan dari \u201c${esc(q.text)}\u201d</p>`;
       case 'response': return `<p class="rv-prompt">Balasan untuk \u201c${esc(q.text)}\u201d</p>`;
       case 'define': return `<p class="rv-prompt">${esc(q.text)}</p>`;
@@ -1384,10 +1583,24 @@
   }
 
   function fillReveal(st, r) {
+    const q = r.game.questions[st.idx]; const mode = modeOf(r);
     const all = players(r).filter(p => p.online !== false || p.lastQ === st.idx);
-    const ok = all.filter(p => p.lastQ === st.idx && p.lastRes === 'ok').length;
-    const s = $('#rvStat'); if (s) s.textContent = `${ok} dari ${all.length} pemain menjawab benar.`;
-    const b = $('#board'); if (b) b.innerHTML = boardHTML(r, { limit: 5 });
+    const done = all.filter(p => p.lastQ === st.idx && (p.lastRes === 'ok' || p.lastRes === 'wrong'));
+    const okP = done.filter(p => p.lastRes === 'ok');
+    const fast = okP.filter(p => typeof p.lastMs === 'number').sort((a, b) => a.lastMs - b.lastMs)[0];
+    const s = $('#rvStat');
+    if (s) s.innerHTML = `${okP.length} dari ${all.length} pemain menjawab benar.${fast && all.length > 1 ? ` Tercepat: <b>${esc(fast.id === S.pid ? 'kamu' : fast.name)}</b>, ${secs(fast.lastMs)} detik.` : ''}`;
+    if (q.opts) $$('.cnt').forEach(el => {
+      const n = done.filter(p => String(p.lastPick) === el.dataset.c).length;
+      el.textContent = n ? n + ' orang' : '';
+    });
+    const panel = $('#rvPanel');
+    if (panel) {
+      if (mode === 'duel') panel.innerHTML = duelPanelHTML(r, { idx: st.idx });
+      else if (mode === 'team') panel.innerHTML = `<h2 class="sec-title">Klasemen tim <span class="count">rata-rata poin</span></h2>${teamBoardHTML(r)}<ol class="board">${boardHTML(r, { limit: 3 })}</ol>`;
+      else panel.innerHTML = `<ol class="board">${boardHTML(r, { limit: 5 })}</ol>`;
+    }
+    const ds = $('#duelStrip'); if (ds) ds.innerHTML = duelStripHTML(r);
     const sc = $('#myScore'); if (sc) sc.textContent = fmt(me().score);
   }
 
@@ -1397,62 +1610,125 @@
     app.innerHTML = `
       ${topbar(st.level)}
       <h1 class="lv-done">Level ${st.level} selesai</h1>
+      <p class="lv-winner" id="lvWinner"></p>
       <p class="lv-next">${next ? `Berikutnya: <b>Level ${next.lv}, ${esc(next.name)}</b>` : 'Berikutnya: <b>hasil akhir dan podium</b>'}</p>
-      <ol class="board" id="board">${boardHTML(r, { prev: st.prev })}</ol>
+      <div id="lePanel"></div>
+      ${reactBarHTML()}
       ${isHost() ? `<div class="host-row"><button class="btn primary" id="skip">${next ? 'Lanjut sekarang' : 'Lihat hasil akhir'}</button></div>` : ''}
       <p class="next-note">Lanjut otomatis dalam <b class="js-count"></b> detik</p>`;
     const sk = $('#skip');
     if (sk) sk.onclick = () => { sk.disabled = true; if (S.busySeq < 0 && S.room.state.phase === 'levelEnd') advanceFromLevelEnd(st.level); };
+    fillLevelEnd(st, r);
+  }
+
+  function fillLevelEnd(st, r) {
+    const mode = modeOf(r); const gained = st.gained || {};
+    const w = $('#lvWinner'), panel = $('#lePanel'); if (!panel) return;
+    if (mode === 'duel') {
+      const lw = st.lw && r.players && r.players[st.lw];
+      w.innerHTML = lw ? `Level ini dimenangkan <b>${st.lw === S.pid ? 'kamu' : esc(lw.name)}</b>` : 'Level ini berakhir imbang';
+      panel.innerHTML = duelPanelHTML(r, { gained });
+    } else if (mode === 'team') {
+      const t = st.lw && st.lw.charAt(0) === 't' ? TEAMS[+st.lw.slice(1)] : null;
+      w.innerHTML = t ? `Level ini dimenangkan <b style="color:${t.color}">${esc(t.name)}</b>` : 'Level ini berakhir imbang antar tim';
+      panel.innerHTML = `<h2 class="sec-title">Klasemen tim <span class="count">rata-rata poin</span></h2>${teamBoardHTML(r, { gained })}
+        <h2 class="sec-title">Klasemen pemain</h2><ol class="board">${boardHTML(r, { prev: st.prev })}</ol>`;
+    } else {
+      const star = players(r).filter(p => (gained[p.id] || 0) > 0).sort((a, b) => (gained[b.id] || 0) - (gained[a.id] || 0))[0];
+      w.innerHTML = star && players(r).length > 1 ? `Bintang level ini: <b>${star.id === S.pid ? 'kamu' : esc(star.name)}</b>, +${fmt(gained[star.id])} poin` : '';
+      panel.innerHTML = `<ol class="board">${boardHTML(r, { prev: st.prev })}</ol>`;
+    }
   }
 
   /* ================= Hasil akhir ================= */
   function renderFinal(st, r) {
     app.innerHTML = `
-      <div class="bar"><span class="brand-sm">English Battle</span><span class="muted small">Room ${esc(S.code)}</span></div>
+      <div class="bar"><span class="brand-sm">English Battle</span><span class="muted small">Room ${esc(S.code)}, ${esc(MODES[modeOf(r)].name)}</span></div>
       <div class="final-head"><h1 id="champ"></h1><p id="champSub"></p></div>
-      <div class="podium" id="podium"></div>
+      <div id="finalTop"></div>
       <section class="mytitle" id="mytitle" aria-live="polite"></section>
       <div class="mystats" id="mystats"></div>
       <ul class="awards" id="awards"></ul>
-      <h2 class="sec-title">Peringkat dan gelar</h2>
-      <ol class="board" id="board"></ol>
+      <div id="finalBoard"></div>
+      ${reactBarHTML()}
       <div class="final-actions">
         ${isHost() ? '<button class="btn primary block" id="again">Main lagi dengan soal baru</button>' : '<p class="wait-note"><span class="dots">Menunggu host memulai ronde baru</span></p>'}
         <div class="row"><button class="btn" id="copyRes">Salin hasil</button><button class="btn" id="leave">Keluar room</button></div>
       </div>`;
     const again = $('#again'); if (again) again.onclick = () => { again.disabled = true; replay(); };
     $('#leave').onclick = leaveRoom;
-    $('#copyRes').onclick = () => {
-      const list = ranked(S.room);
-      const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
-      const lines = list.map((p, i) => `${medal[i] || (i + 1) + '.'} ${p.name}: ${fmt(p.score)} poin, gelar \u201c${titleFor(i, list.length).t}\u201d`);
-      const aw = awardsOf(S.room).map(a => `${a.t}: ${a.who.name} (${a.v})`);
-      copy(`English Battle, hasil room ${S.code}\n\n${lines.join('\n')}${aw.length ? '\n\n' + aw.join('\n') : ''}`, 'Hasil disalin. Tempel di grup chat.');
-    };
+    $('#copyRes').onclick = () => copy(resultText(S.room), 'Hasil disalin. Tempel di grup chat.');
     fillFinal(r);
   }
 
+  function resultText(r) {
+    const list = ranked(r); const mode = modeOf(r);
+    const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
+    let out = `English Battle, hasil room ${S.code} (${MODES[mode].name})\n\n`;
+    if (mode === 'team') {
+      out += teamStats(r).filter(t => t.members.length).map((t, i) => `${medal[i] || (i + 1) + '.'} ${t.name}: rata-rata ${fmt(t.avg)} poin${TEAM_TITLES[i] ? ', \u201c' + TEAM_TITLES[i].t + '\u201d' : ''} (${t.members.map(p => p.name).join(', ')})`).join('\n') + '\n\n';
+    }
+    if (mode === 'duel') {
+      const d = list.slice(0, 2); const wins = (r.game && r.game.wins) || {};
+      out += d.map((p, i) => `${medal[i]} ${p.name}: ${fmt(p.score)} poin, menang ${wins[p.id] || 0} level, \u201c${titleFor(i, d.length, r).t}\u201d`).join('\n');
+    } else {
+      out += list.map((p, i) => `${medal[i] || (i + 1) + '.'} ${p.name}: ${fmt(p.score)} poin, gelar \u201c${titleFor(i, list.length, r).t}\u201d`).join('\n');
+    }
+    const aw = awardsOf(r).map(a => `${a.t}: ${a.who.name} (${a.v})`);
+    return out + (aw.length ? '\n\n' + aw.join('\n') : '');
+  }
+
   function fillFinal(r) {
-    const list = ranked(r); const total = (r.game && r.game.questions && r.game.questions.length) || 0;
-    const champ = list[0];
+    const list = ranked(r); const mode = modeOf(r);
+    const total = (r.game && r.game.questions && r.game.questions.length) || 0;
     const h = $('#champ'); if (!h) return;
-    h.textContent = champ ? (champ.id === S.pid ? 'Kamu juaranya!' : `${champ.name} juaranya!`) : 'Battle selesai';
-    $('#champSub').textContent = champ ? `${fmt(champ.score)} poin dari ${total} soal` : '';
-    const slot = (p, place) => p
-      ? `<div class="pod p${place} ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}<p class="pname">${esc(p.name)}</p><p class="ptitle">${esc(titleFor(place - 1, list.length).t)}</p><p class="pscore">${fmt(p.score)}</p><div class="block"><span class="place">${place}</span></div></div>`
-      : `<div class="pod p${place} empty"><div class="block"></div></div>`;
-    const pod = $('#podium');
-    const sig = list.slice(0, 3).map(p => p.id + p.score).join('|');
-    if (pod.dataset.sig !== sig) { pod.dataset.sig = sig; pod.innerHTML = slot(list[1], 2) + slot(list[0], 1) + slot(list[2], 3); }
+    const top = $('#finalTop');
     const m = me(); const myRank = list.findIndex(p => p.id === S.pid) + 1;
-    const myT = myRank ? titleFor(myRank - 1, list.length) : null;
+    if (mode === 'team') {
+      const teams = teamStats(r).filter(t => t.members.length); const win = teams[0]; const mine = teamOf(r, m);
+      h.textContent = win ? (win.i === mine ? 'Timmu menang!' : `${win.name} menang!`) : 'Battle selesai';
+      $('#champSub').textContent = win ? `Rata-rata ${fmt(win.avg)} poin per anggota` : '';
+      const sig = teams.map(t => t.i + ':' + t.avg).join('|');
+      if (top.dataset.sig !== sig) {
+        top.dataset.sig = sig;
+        top.innerHTML = `<ol class="team-podium">${teams.map((t, k) => `
+          <li class="${t.i === mine ? 'mine' : ''} ${k === 0 ? 'first' : ''}" style="--tc:${t.color}">
+            <span class="tp-rank">${k + 1}</span>
+            <div class="tp-body"><p class="tp-name">${esc(t.name)}</p>${TEAM_TITLES[k] ? `<p class="tp-title">${esc(TEAM_TITLES[k].t)}</p>` : ''}
+              <p class="tp-members">${t.members.map(p => esc(p.name)).join(', ')}</p></div>
+            <span class="tp-score tnum">${fmt(t.avg)}</span>
+          </li>`).join('')}</ol>
+          ${list[0] ? `<p class="mvp">MVP ronde ini: <b>${list[0].id === S.pid ? 'kamu' : esc(list[0].name)}</b>, ${fmt(list[0].score)} poin</p>` : ''}`;
+      }
+    } else if (mode === 'duel') {
+      const d = list.slice(0, 2); const tie = d.length === 2 && (d[0].score || 0) === (d[1].score || 0);
+      const wins = (r.game && r.game.wins) || {};
+      h.textContent = d.length < 2 ? 'Battle selesai' : tie ? 'Seri!' : (d[0].id === S.pid ? 'Kamu menang!' : `${d[0].name} menang!`);
+      $('#champSub').textContent = d.length === 2 ? `${fmt(d[0].score)} lawan ${fmt(d[1].score)} poin` : '';
+      const card = (p, i) => `<div class="vs-side ${i === 0 && !tie ? 'win' : ''} ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}
+        <p class="vs-name">${esc(p.name)}</p><p class="vs-title">${esc(titleFor(tie ? 0 : i, 2, r).t)}</p>
+        <p class="vs-score tnum">${fmt(p.score)}</p><p class="vs-wins">Menang ${wins[p.id] || 0} level, ${p.correct || 0} benar</p></div>`;
+      const sig = d.map(p => p.id + p.score).join('|');
+      if (top.dataset.sig !== sig) { top.dataset.sig = sig; top.innerHTML = d.length === 2 ? `<div class="vs-card">${card(d[0], 0)}<span class="vs-mid">VS</span>${card(d[1], 1)}</div>` : ''; }
+    } else {
+      const champ = list[0];
+      h.textContent = champ ? (champ.id === S.pid ? 'Kamu juaranya!' : `${champ.name} juaranya!`) : 'Battle selesai';
+      $('#champSub').textContent = champ ? `${fmt(champ.score)} poin dari ${total} soal` : '';
+      const slot = (p, place) => p
+        ? `<div class="pod p${place} ${p.id === S.pid ? 'mine' : ''}">${avatar(p.name)}<p class="pname">${esc(p.name)}</p><p class="ptitle">${esc(titleFor(place - 1, list.length, r).t)}</p><p class="pscore">${fmt(p.score)}</p><div class="block"><span class="place">${place}</span></div></div>`
+        : `<div class="pod p${place} empty"><div class="block"></div></div>`;
+      const sig = list.slice(0, 3).map(p => p.id + p.score).join('|');
+      if (top.dataset.sig !== sig) { top.dataset.sig = sig; top.innerHTML = `<div class="podium">${slot(list[1], 2) + slot(list[0], 1) + slot(list[2], 3)}</div>`; }
+    }
+    const tie = mode === 'duel' && list.length >= 2 && (list[0].score || 0) === (list[1].score || 0);
+    const myT = myRank ? titleFor(tie ? 0 : myRank - 1, mode === 'duel' ? 2 : list.length, r) : null;
     $('#mytitle').innerHTML = myT ? `<p class="mt-label">Gelarmu di ronde ini</p><p class="mt-name"><span class="hl">${esc(myT.t)}</span></p><p class="mt-desc">${esc(myT.d || '')}</p>` : '';
     $('#mystats').innerHTML = `
       <div><b>#${myRank || '-'}</b><span>Peringkatmu</span></div>
       <div><b>${m.correct || 0}/${total}</b><span>Benar</span></div>
       <div><b>${m.best || 0}</b><span>Combo terbaik</span></div>`;
     $('#awards').innerHTML = awardsOf(r).map(a => `<li class="${a.who.id === S.pid ? 'mine' : ''}"><b>${esc(a.t)}</b><span>${esc(a.who.name)}, ${esc(a.v)}</span></li>`).join('');
-    $('#board').innerHTML = boardHTML(r, { titles: true });
+    $('#finalBoard').innerHTML = mode === 'duel' ? '' : `<h2 class="sec-title">Peringkat dan gelar</h2><ol class="board">${boardHTML(r, { titles: true })}</ol>`;
   }
 
   /* ================= Ticker tampilan ================= */
